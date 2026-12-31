@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#18121d" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>孕育概念咖啡厅生活模拟器 · 手机竖屏版</title>
+  <link rel="stylesheet" href="./styles/mobile.css" />
+</head>
+<body>
+  <div id="phone_shell" class="phone-shell">
+    <!-- Layer 0: Vertical 9:16 Scene Background -->
+    <div id="stage_bg_wrap" class="stage-bg-wrap">
+      <img id="stage_bg_a" class="stage-bg active" src="./assets/backgrounds/homes/tatami-evening.jpg" alt="" />
+      <img id="stage_bg_b" class="stage-bg" src="" alt="" />
+      <div id="stage_vignette" class="stage-vignette"></div>
+    </div>
+
+    <!-- Layer 1: Character Video & Boutique Fallback Stage (Lounge / Story) -->
+    <div id="char_stage" class="char-stage hidden">
+      <video id="video_a" class="char-video" playsinline webkit-playsinline loop muted></video>
+      <video id="video_b" class="char-video" playsinline webkit-playsinline loop muted></video>
+      <video id="video_react" class="char-video react-video" playsinline webkit-playsinline muted></video>
+      <div id="char_fallback" class="char-fallback hidden"></div>
+      <div id="arousal_aura_overlay" class="arousal-aura-overlay"></div>
+    </div>
+
+    <!-- Layer 2: Persistent Top Status HUD -->
+    <header id="top_hud" class="top-hud">
+      <div class="hud-row-main">
+        <div class="hud-time-pill" id="hud_time_box">
+          <span class="hud-day" id="hud_day">DAY 1</span>
+          <span class="hud-clock" id="hud_clock">18:00</span>
+          <span class="hud-period" id="hud_period">傍晚</span>
+        </div>
+        <div class="hud-right-group">
+          <div class="hud-wallet" id="hud_wallet_box">
+            <img src="./assets/ui/wallet.svg" alt="" />
+            <span id="hud_money">¥6,000</span>
+          </div>
+          <button id="btn_lang_toggle" class="hud-icon-btn lang-pill" title="切换语言 / 言語切替">中</button>
+          <button id="btn_settings" class="hud-icon-btn" title="设置">⚙</button>
+        </div>
+      </div>
+      <div class="hud-row-sub" id="hud_condition_row">
+        <button class="cond-pill" id="btn_cond_hunger">
+          <img src="./assets/ui/life-bowl.svg" alt="" />
+          <div class="cond-bar-wrap">
+            <div class="cond-top"><span id="hud_hunger_lbl">饱腹</span><strong id="hud_hunger_val">80</strong></div>
+            <div class="cond-track"><div id="hud_hunger_fill" class="cond-fill hunger"></div></div>
+          </div>
+        </button>
+        <button class="cond-pill" id="btn_cond_spirit">
+          <img src="./assets/ui/life-spirit.svg" alt="" />
+          <div class="cond-bar-wrap">
+            <div class="cond-top"><span id="hud_spirit_lbl">精神</span><strong id="hud_spirit_val">85</strong></div>
+            <div class="cond-track"><div id="hud_spirit_fill" class="cond-fill spirit"></div></div>
+          </div>
+        </button>
+        <button class="bag-quick-btn" id="btn_open_bag">
+          <img src="./assets/ui/deco/bag.svg" alt="" />
+          <span id="lbl_bag">背包</span>
+        </button>
+      </div>
+      <div id="hud_buff_strip" class="hud-buff-strip hidden"></div>
+    </header>
+
+    <!-- Layer 3: Main Screens -->
+    <main id="screens_root" class="screens-root">
+      <!-- HOME SCREEN -->
+      <section id="screen_home" class="screen active">
+        <div class="home-spacer"></div>
+
+        <!-- Tonight's Shift & TV Notice -->
+        <div class="home-info-stack">
+          <button id="home_tv_banner" class="tv-banner glass-card hidden">
+            <div class="tv-badge"><span class="live-dot"></span>ON AIR</div>
+            <div class="tv-copy">
+              <strong id="tv_banner_title">看电视领观众好礼</strong>
+              <span id="tv_banner_sub">看完CM立得奖金 + 特上和牛便当</span>
+            </div>
+            <span class="tv-reward-amt" id="tv_banner_amt">¥100,000</span>
+          </button>
+
+          <div class="home-shift-card glass-card">
+            <div class="shift-head">
+              <img src="./assets/ui/star.svg" alt="" />
+              <span id="lbl_tonight">今晚的期待</span>
+              <span class="home-addr-tag" id="home_addr_tag">老旧榻榻米公寓</span>
+            </div>
+            <p id="home_note_text" class="shift-note">去见那个让我在意的她吧。</p>
+            <div class="shift-foot">
+              <span id="home_shift_cast">蜜奶♡之心 / 克拉拉 当班中</span>
+              <button id="btn_edit_name" class="inline-link">✎ <span id="home_player_name">你的名字</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Home Primary & Grid Actions -->
+        <div class="home-controls glass-card">
+          <div class="home-hero-copy">
+            <span class="eyebrow">A LITTLE CLOSER, EVERY NIGHT</span>
+            <h1 id="home_headline">今天，也从这里开始。</h1>
+          </div>
+          <button id="btn_go_city" class="primary-cta-btn">
+            <img src="./assets/ui/deco/city.svg" alt="" />
+            <div class="cta-text">
+              <strong id="lbl_go_city">出门逛街</strong>
+              <span id="sub_go_city">选一盏灯火，去店里见她</span>
+            </div>
+            <span class="cta-arrow">›</span>
+          </button>
+          <div class="home-grid-2x2">
+            <button id="btn_home_bag" class="home-tile-btn">
+              <img src="./assets/ui/deco/meal.svg" alt="" />
+              <div>
+                <strong id="lbl_home_meal">饮食·护理</strong>
+                <span id="sub_home_meal">恢复饱腹与精神</span>
+              </div>
+            </button>
+            <button id="btn_home_work" class="home-tile-btn">
+              <img src="./assets/ui/deco/work.svg" alt="" />
+              <div>
+                <strong id="lbl_home_work">去打工</strong>
+                <span id="sub_home_work">3小时 · 赚取资金</span>
+              </div>
+            </button>
+            <button id="btn_home_rest" class="home-tile-btn">
+              <img src="./assets/ui/deco/rest.svg" alt="" />
+              <div>
+                <strong id="lbl_home_rest">放松休息</strong>
+                <span id="sub_home_rest">推进时段 · 精神+12</span>
+              </div>
+            </button>
+            <button id="btn_home_sleep" class="home-tile-btn">
+              <img src="./assets/ui/deco/sleep.svg" alt="" />
+              <div>
+                <strong id="lbl_home_sleep">今天就睡</strong>
+                <span id="sub_home_sleep">次日09:00 · 精神+35</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom App Navigation Dock -->
+        <nav class="bottom-nav glass-card">
+          <button class="nav-tab" data-open-modal="messages">
+            <div class="nav-icon-wrap">
+              <img src="./assets/ui/deco/message.svg" alt="" />
+              <span id="badge_lime" class="nav-badge hidden">0</span>
+            </div>
+            <span>LIME</span>
+          </button>
+          <button class="nav-tab" data-open-modal="album">
+            <div class="nav-icon-wrap"><img src="./assets/ui/deco/album.svg" alt="" /></div>
+            <span id="lbl_nav_album">相册</span>
+          </button>
+          <button class="nav-tab" data-open-modal="profile">
+            <div class="nav-icon-wrap"><img src="./assets/ui/deco/profile.svg" alt="" /></div>
+            <span id="lbl_nav_profile">档案</span>
+          </button>
+          <button class="nav-tab" data-open-modal="achievements">
+            <div class="nav-icon-wrap">
+              <img src="./assets/ui/deco/trophy.svg" alt="" />
+              <span id="badge_ach" class="nav-badge gold hidden">!</span>
+            </div>
+            <span id="lbl_nav_ach">成就</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- CITY MAP SCREEN -->
+      <section id="screen_city" class="screen">
+        <div class="city-top-bar">
+          <div class="district-tabs" id="district_tabs"></div>
+          <p class="city-subtitle" id="city_subtitle">点击街区建筑灯火进入店铺</p>
+        </div>
+
+        <div id="city_map_layer" class="city-map-layer"></div>
+
+        <div class="city-bottom-bar">
+          <button id="btn_city_back" class="pill-back-btn">← <span id="lbl_back_home">返回家中</span></button>
+          <button id="btn_city_bag" class="pill-sub-btn">🎒 <span id="lbl_city_bag">随身物品</span></button>
+        </div>
+      </section>
+
+      <!-- CAFE RECEPTION SCREEN -->
+      <section id="screen_reception" class="screen">
+        <div class="reception-header glass-card">
+          <span class="eyebrow" id="rec_shop_en">MILKY HEART</span>
+          <h1 id="rec_shop_name">蜜奶♡之心</h1>
+          <p id="rec_shop_sub" class="rec-welcome">欢迎光临，今晚想指名哪位店员呢？</p>
+          <div id="rec_cast_strip" class="rec-cast-strip"></div>
+        </div>
+
+        <div class="rec-spacer"></div>
+
+        <div class="rec-cast-detail glass-card" id="rec_cast_card">
+          <div class="rec-cast-top">
+            <div class="rec-avatar-box" id="rec_avatar_box"></div>
+            <div class="rec-cast-meta">
+              <div class="rec-name-row">
+                <h2 id="rec_cast_name">克拉拉</h2>
+                <span class="tag-chip" id="rec_cast_tag">可爱新人女仆</span>
+              </div>
+              <span class="rec-bond-line" id="rec_cast_bond">初次见面 · 好感 0</span>
+              <span class="rec-shift-chip" id="rec_cast_shift">今日当班</span>
+            </div>
+          </div>
+          <p class="rec-desc" id="rec_cast_desc"></p>
+          <div class="rec-prices">
+            <div class="price-line"><span id="rec_entry_lbl">入场费 (12回合)</span><strong id="rec_entry_val">¥2,000</strong></div>
+            <div class="price-line"><span id="rec_nom_lbl">指名费</span><strong id="rec_nom_val">¥1,000</strong></div>
+          </div>
+          <div class="rec-actions">
+            <button id="btn_nominate_enter" class="rose-cta-btn">
+              <span id="lbl_nominate_btn">指名进店</span>
+              <strong id="val_nominate_total">¥3,000</strong>
+            </button>
+            <button id="btn_random_enter" class="quiet-cta-btn">
+              <span id="lbl_random_btn">随机安排</span>
+              <strong id="val_random_total">¥2,000</strong>
+            </button>
+          </div>
+        </div>
+
+        <div class="city-bottom-bar">
+          <button id="btn_rec_back" class="pill-back-btn">← <span id="lbl_back_street">返回街道</span></button>
+        </div>
+      </section>
+
+      <!-- LOUNGE SCREEN (12-TURN CARD GAMEPLAY) -->
+      <section id="screen_lounge" class="screen">
+        <!-- Compact Top Lounge Status -->
+        <div id="lounge_hud" class="lounge-hud glass-card">
+          <div class="lounge-title-row">
+            <div class="lounge-girl-info">
+              <h2 id="lng_cast_name">克拉拉</h2>
+              <span class="bond-pill" id="lng_bond_label">初次见面</span>
+              <span class="pose-pill" id="lng_pose_chip">待机</span>
+              <span class="level-pill l0" id="lng_level_chip">平常</span>
+            </div>
+            <div class="lounge-turn-box">
+              <span class="turn-mini-lbl" id="lbl_turns_left">剩余回合</span>
+              <div class="turn-num-row"><strong id="lng_turns_now">12</strong><small id="lng_turns_max">/12</small></div>
+            </div>
+          </div>
+
+          <!-- Affection + 3/4 Live Meters -->
+          <div class="lounge-meters">
+            <div class="meter-chip love">
+              <img src="./assets/ui/effects/heart-rose.svg" alt="" />
+              <div class="m-body">
+                <div class="m-line"><span id="lbl_m_love">好感</span><strong id="lng_love_val">0/70</strong></div>
+                <div class="m-track"><div id="lng_love_fill" class="m-fill love"></div></div>
+              </div>
+            </div>
+            <div class="meter-chip doki">
+              <img src="./assets/ui/pulse.svg" alt="" />
+              <div class="m-body">
+                <div class="m-line"><span id="lng_doki_lbl">心动</span><strong id="lng_doki_val">0</strong></div>
+                <div class="m-track"><div id="lng_doki_fill" class="m-fill doki"></div></div>
+              </div>
+            </div>
+            <div class="meter-chip comfort">
+              <img id="lng_mood_icon" src="./assets/ui/comfort.svg" alt="" />
+              <div class="m-body">
+                <div class="m-line"><span id="lng_mood_lbl">安心</span><strong id="lng_mood_val">0</strong></div>
+                <div class="m-track"><div id="lng_mood_fill" class="m-fill comfort"></div></div>
+              </div>
+            </div>
+            <div class="meter-chip water">
+              <img src="./assets/ui/drop.svg" alt="" />
+              <div class="m-body">
+                <div class="m-line"><span id="lng_water_lbl">膀胱</span><strong id="lng_water_val">0</strong></div>
+                <div class="m-track"><div id="lng_water_fill" class="m-fill water"></div></div>
+              </div>
+            </div>
+            <div id="lng_ejac_chip" class="meter-chip ejac hidden">
+              <img src="./assets/ui/ejac.svg" alt="" />
+              <div class="m-body">
+                <div class="m-line"><span id="lng_ejac_lbl">射精感</span><strong id="lng_ejac_val">0</strong></div>
+                <div class="m-track"><div id="lng_ejac_fill" class="m-fill ejac"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="lng_topic_row" class="lng-topic-row"></div>
+        </div>
+
+        <!-- Eye button to hide UI and admire scene/video -->
+        <button id="btn_toggle_ui" class="floating-eye-btn" title="隐藏/显示界面">👁</button>
+
+        <!-- Center Stage Banners & Speech Bubble (positioned below face safe-zone) -->
+        <div class="lounge-stage-spacer" id="lounge_tap_zone">
+          <div id="lng_banner_overlay" class="lng-banner-overlay hidden"></div>
+        </div>
+
+        <button id="lng_bubble" class="lng-bubble glass-card hidden">
+          <div class="bubble-head">
+            <span id="lng_bubble_speaker">克拉拉</span>
+            <img src="./assets/ui/star.svg" alt="" />
+          </div>
+          <p id="lng_bubble_text" class="bubble-text"></p>
+          <span class="bubble-next-hint" id="lng_bubble_hint">点击继续 ▾</span>
+        </button>
+
+        <!-- Guarantee / Limit Chips -->
+        <div id="lng_status_chips" class="lng-status-chips">
+          <span id="chip_guaranteed" class="status-pill gold hidden">✦ 下一张牌必定成功</span>
+          <span id="chip_ejac_limit" class="status-pill crimson hidden">⚡ 已达极限！要射精还是先停下？</span>
+        </div>
+
+        <!-- Hand Cards -->
+        <div id="lng_hand" class="lng-hand"></div>
+
+        <!-- Bottom UI Cover Backdrop ensuring lower legs/knees are always cleanly occluded behind cards/bubble -->
+        <div class="lounge-bottom-cover"></div>
+
+        <!-- Bottom Lounge Action Dock -->
+        <div id="lng_dock" class="lng-dock glass-card">
+          <button class="dock-btn" data-lounge-dock="order">
+            <img src="./assets/ui/action-order.svg" alt="" />
+            <span id="lbl_dock_order">点单</span>
+          </button>
+          <button class="dock-btn" data-lounge-dock="gift">
+            <img src="./assets/ui/action-gift.svg" alt="" />
+            <span id="lbl_dock_gift">送礼</span>
+          </button>
+          <button class="dock-btn" data-lounge-dock="cheki">
+            <img src="./assets/ui/action-camera.svg" alt="" />
+            <span id="lbl_dock_cheki">拍立得</span>
+          </button>
+          <button class="dock-btn" data-lounge-dock="reroll">
+            <img src="./assets/ui/orbit.svg" alt="" />
+            <span id="lbl_dock_reroll">重抽(1)</span>
+          </button>
+          <button class="dock-btn" data-lounge-dock="profile">
+            <img src="./assets/ui/deco/profile.svg" alt="" />
+            <span id="lbl_dock_prof">档案</span>
+          </button>
+          <button class="dock-btn leave" data-lounge-dock="leave">
+            <img src="./assets/ui/moon.svg" alt="" />
+            <span id="lbl_dock_leave">回家</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- DISHWASHING WORK SCREEN (炒飯の弟子) -->
+      <section id="screen_work" class="screen">
+        <div id="work_root" class="work-root"></div>
+      </section>
+
+      <!-- ARCADE SCREEN (LOVE BLASTER) -->
+      <section id="screen_arcade" class="screen">
+        <div class="arcade-cabinet glass-card">
+          <div class="arcade-top-bar">
+            <div>
+              <span class="eyebrow">NEO-TOKYO CO-OP SHOOTER</span>
+              <h2>LOVE BLASTER</h2>
+            </div>
+            <div class="arcade-top-btns">
+              <button id="btn_arcade_auto" class="mini-pill-btn">🤖 自动: 关</button>
+              <button id="btn_arcade_secret" class="mini-pill-btn">★ 秘籍</button>
+              <button id="btn_arcade_exit" class="mini-pill-btn danger">结算退出</button>
+            </div>
+          </div>
+
+          <div class="arcade-screen-bezel">
+            <canvas id="arcade_canvas" width="480" height="216"></canvas>
+          </div>
+
+          <div class="arcade-talk-bar" id="arcade_talk_box">
+            <span class="talk-speaker" id="arcade_speaker">搭档</span>
+            <p id="arcade_comment">准备好了吗？一起拿下高分吧！</p>
+          </div>
+
+          <div class="arcade-action-row">
+            <button id="btn_arcade_beam" class="arcade-special-btn" disabled>💗 LOVE TWIN BEAM (蓄力中)</button>
+            <button id="btn_arcade_give" class="arcade-give-btn hidden">💝 分她一条命</button>
+            <button id="btn_arcade_continue" class="arcade-cont-btn hidden">🪙 投币续关</button>
+          </div>
+
+          <div id="arcade_touchpad" class="arcade-touchpad">
+            <div class="touchpad-reticle"></div>
+            <span id="lbl_arcade_pad">在此区域按住滑动操控战机（自动连射）</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- STORY / PROLOGUE / EPILOGUE VN SCREEN -->
+      <section id="screen_story" class="screen">
+        <div id="story_root" class="story-root"></div>
+      </section>
+    </main>
+
+    <!-- Layer 4: Universal Bottom Sheet / Modal Drawer -->
+    <div id="modal_backdrop" class="modal-backdrop hidden">
+      <div id="modal_sheet" class="modal-sheet glass-card">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow" id="modal_eyebrow">PANEL</span>
+            <h2 id="modal_title">标题</h2>
+          </div>
+          <button id="btn_modal_close" class="modal-close-btn">×</button>
+        </div>
+        <div id="modal_body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Layer 5: Toast & Achievement Unlock Banner & Curtain -->
+    <div id="ach_popup" class="ach-popup glass-card hidden"></div>
+    <div id="toast_box" class="toast-box hidden"></div>
+    <div id="curtain" class="curtain hidden"><span id="curtain_text"></span></div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

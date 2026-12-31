@@ -1,0 +1,9 @@
+{
+  "families": {
+    "Allura": { "faces": { "400": "Allura-Regular.ttf" } },
+    "ShipporiMincho": { "faces": { "400": "ShipporiMincho-Regular.ttf", "700": "ShipporiMincho-Bold.ttf" }, "prebake": ["ascii", "kana", "jp_punct", "scan"] },
+    "Rounded": { "faces": { "400": "MPLUSRounded1c-Regular.ttf", "700": "MPLUSRounded1c-Bold.ttf" }, "prebake": ["ascii", "kana", "jp_punct", "scan"] }
+  },
+  "default_family": "Rounded",
+  "fallback": ["ShipporiMincho"]
+}
