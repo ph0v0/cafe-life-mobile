@@ -1,0 +1,863 @@
+{
+  "version": 1,
+  "videos": {
+    "assets/videos/clara-idle.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/clara-idle-aroused.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/clara-smile.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/clara-blush.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/clara-chuckle.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/clara-breasts-loop.mp4": {
+      "anchorX": 0.505,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    },
+    "assets/videos/clara-mopen-loop.mp4": {
+      "anchorX": 0.505,
+      "anchorY": 0.2,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        }
+      }
+    },
+    "assets/videos/clara-hug-loop.mp4": {
+      "anchorX": 0.51,
+      "anchorY": 0.25,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        }
+      }
+    },
+    "assets/videos/clara-kiss-loop.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/clara-deep-kiss-loop.mp4": {
+      "anchorX": 0.44,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/clara-back-loop.mp4": {
+      "anchorX": 0.47,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    },
+    "assets/videos/emma-idle.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/emma-idle-aroused.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/emma-smile.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/emma-blush.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/emma-chuckle.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/emma-breasts-loop.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    },
+    "assets/videos/emma-mopen-loop.mp4": {
+      "anchorX": 0.53,
+      "anchorY": 0.2,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        }
+      }
+    },
+    "assets/videos/emma-hug-loop.mp4": {
+      "anchorX": 0.49,
+      "anchorY": 0.25,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        }
+      }
+    },
+    "assets/videos/emma-kiss-loop.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/emma-deep-kiss-loop.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/emma-back-loop.mp4": {
+      "anchorX": 0.5,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    },
+    "assets/videos/sophia-idle.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/sophia-idle-aroused.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/sophia-smile.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/sophia-blush.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/sophia-chuckle.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.21,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.21
+        }
+      }
+    },
+    "assets/videos/sophia-breasts-loop.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    },
+    "assets/videos/sophia-mopen-loop.mp4": {
+      "anchorX": 0.51,
+      "anchorY": 0.2,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.2
+        }
+      }
+    },
+    "assets/videos/sophia-hug-loop.mp4": {
+      "anchorX": 0.48,
+      "anchorY": 0.25,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.25
+        }
+      }
+    },
+    "assets/videos/sophia-kiss-loop.mp4": {
+      "anchorX": 0.45,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/sophia-deep-kiss-loop.mp4": {
+      "anchorX": 0.43,
+      "anchorY": 0.26,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.26
+        }
+      }
+    },
+    "assets/videos/sophia-back-loop.mp4": {
+      "anchorX": 0.46,
+      "anchorY": 0.22,
+      "profiles": {
+        "compact": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "standard": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "tall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        },
+        "ultratall": {
+          "scale": 1,
+          "screenX": 0.5,
+          "screenY": 0.22
+        }
+      }
+    }
+  }
+}

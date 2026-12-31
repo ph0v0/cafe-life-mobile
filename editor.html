@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>视频锚点与多屏比缩放编辑器 · Concafe Studio</title>
+  <link rel="stylesheet" href="./styles/mobile.css" />
+  <style>
+    html, body {
+      overflow: auto;
+      height: 100vh;
+      background: #0b0811;
+      color: #fff1e7;
+      user-select: none;
+    }
+    .editor-layout {
+      display: grid;
+      grid-template-columns: 290px 1fr 370px;
+      height: 100vh;
+      overflow: hidden;
+    }
+    @media (max-width: 1120px) {
+      .editor-layout {
+        grid-template-columns: 240px 1fr 330px;
+      }
+    }
+    /* ─── Left Sidebar: Video List ─── */
+    .ed-sidebar {
+      display: flex;
+      flex-direction: column;
+      background: #140e1c;
+      border-right: 1px solid rgba(245, 200, 212, 0.16);
+      overflow: hidden;
+    }
+    .ed-brand {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid rgba(245, 200, 212, 0.14);
+    }
+    .ed-brand h1 {
+      font-size: 16px;
+      margin-top: 2px;
+      color: #ffe5ee;
+    }
+    .ed-cast-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(245, 200, 212, 0.12);
+    }
+    .ed-tab-btn {
+      padding: 6px 4px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(242, 198, 212, 0.18);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #d6bec7;
+    }
+    .ed-tab-btn.active {
+      background: linear-gradient(135deg, #b85d79, #7c4262);
+      border-color: #ffb8cf;
+      color: #fff;
+    }
+    .ed-video-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .ed-vid-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(242, 198, 212, 0.12);
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .ed-vid-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .ed-vid-item.active {
+      background: linear-gradient(135deg, rgba(168, 76, 112, 0.45), rgba(66, 34, 58, 0.65));
+      border-color: #ffacc7;
+    }
+    .ed-vid-title {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff3eb;
+    }
+    .ed-vid-file {
+      display: block;
+      font-size: 10.5px;
+      color: #bfa8b0;
+      margin-top: 2px;
+    }
+    .ed-vid-badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(232, 203, 159, 0.16);
+      color: var(--gold);
+      white-space: nowrap;
+    }
+
+    /* ─── Center Stage: Live Phone Simulator ─── */
+    .ed-center {
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at 50% 45%, #1f162b 0%, #0b0811 85%);
+      overflow: hidden;
+    }
+    .ed-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 16px;
+      background: rgba(20, 14, 28, 0.92);
+      border-bottom: 1px solid rgba(245, 200, 212, 0.15);
+      z-index: 10;
+    }
+    .ed-profile-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .ed-prof-btn {
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(242, 198, 212, 0.22);
+      font-size: 12px;
+      text-align: left;
+    }
+    .ed-prof-btn strong {
+      display: block;
+      font-size: 12px;
+    }
+    .ed-prof-btn small {
+      display: block;
+      font-size: 10px;
+      color: #cbb5bc;
+    }
+    .ed-prof-btn.active {
+      background: linear-gradient(135deg, #b85d79, #6e3858);
+      border-color: #ffc2d6;
+    }
+    .ed-view-toggles {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ed-chip-toggle {
+      padding: 6px 10px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(242, 198, 212, 0.25);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .ed-chip-toggle.on {
+      background: rgba(62, 180, 140, 0.28);
+      border-color: #7ef2c8;
+      color: #d6fff0;
+    }
+
+    .ed-safety-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 16px;
+      font-size: 12px;
+      background: rgba(15, 11, 22, 0.85);
+      border-bottom: 1px solid rgba(245, 200, 212, 0.1);
+    }
+    .safety-ok {
+      color: #8ef0b8;
+      font-weight: 700;
+    }
+    .safety-warn {
+      color: #ffb870;
+      font-weight: 700;
+    }
+
+    .ed-stage-canvas {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 12px;
+    }
+    .ed-phone-scaler {
+      transform-origin: center center;
+      box-shadow: 0 20px 70px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(255, 205, 222, 0.28);
+      border-radius: 26px;
+      overflow: hidden;
+      position: relative;
+      background: #16101b;
+    }
+    .ed-drag-surface {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      cursor: grab;
+    }
+    .ed-drag-surface:active {
+      cursor: grabbing;
+    }
+
+    /* X-Ray translucent HUD mode so designer sees knees behind cards */
+    .xray-on .top-hud,
+    .xray-on .lounge-hud,
+    .xray-on .lng-hand,
+    .xray-on .lng-bubble,
+    .xray-on .lng-dock,
+    .xray-on .lounge-bottom-cover {
+      opacity: 0.42 !important;
+    }
+    .ed-guide-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      border-top: 1.5px dashed #4df0ff;
+      z-index: 36;
+      pointer-events: none;
+      display: none;
+    }
+    .xray-on .ed-guide-line {
+      display: block;
+    }
+    .ed-guide-line span {
+      position: absolute;
+      right: 8px;
+      top: -17px;
+      background: rgba(8, 22, 30, 0.88);
+      color: #6df3ff;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+    .ed-center-axis {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 0;
+      border-left: 1px dashed rgba(255, 230, 120, 0.55);
+      z-index: 35;
+      pointer-events: none;
+    }
+    .ed-screen-crosshair {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%);
+      border: 2px solid #ffd166;
+      border-radius: 50%;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
+      z-index: 38;
+      pointer-events: none;
+    }
+    .ed-screen-crosshair::before,
+    .ed-screen-crosshair::after {
+      content: '';
+      position: absolute;
+      background: #ffd166;
+    }
+    .ed-screen-crosshair::before {
+      left: 50%;
+      top: -5px;
+      bottom: -5px;
+      width: 1.5px;
+      transform: translateX(-50%);
+    }
+    .ed-screen-crosshair::after {
+      top: 50%;
+      left: -5px;
+      right: -5px;
+      height: 1.5px;
+      transform: translateY(-50%);
+    }
+
+    /* ─── Right Inspector Panel ─── */
+    .ed-inspector {
+      display: flex;
+      flex-direction: column;
+      background: #140e1c;
+      border-left: 1px solid rgba(245, 200, 212, 0.16);
+      overflow-y: auto;
+      padding: 14px;
+      gap: 12px;
+    }
+    .ed-card {
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(242, 198, 212, 0.16);
+    }
+    .ed-card h3 {
+      font-size: 13.5px;
+      color: var(--gold);
+      margin-bottom: 8px;
+      font-family: inherit;
+    }
+    .src-monitor-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #07050a;
+      border: 1.5px solid rgba(255, 205, 222, 0.35);
+      cursor: crosshair;
+    }
+    .src-monitor-box video {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      display: block;
+      pointer-events: none;
+    }
+    .src-crop-rect {
+      position: absolute;
+      border: 2px solid #5ef2b8;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+    .src-anchor-pin {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      transform: translate(-50%, -50%);
+      border: 2px solid #ffd166;
+      background: rgba(255, 100, 150, 0.35);
+      border-radius: 50%;
+      pointer-events: none;
+      box-shadow: 0 0 8px #000;
+    }
+
+    .ctrl-row {
+      margin-bottom: 10px;
+    }
+    .ctrl-row:last-child {
+      margin-bottom: 0;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 4px;
+      color: #f3dce4;
+    }
+    .ctrl-inputs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctrl-inputs input[type='range'] {
+      flex: 1;
+      accent-color: #ff7aa8;
+    }
+    .num-inp {
+      width: 68px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(242, 198, 212, 0.32);
+      background: rgba(12, 8, 18, 0.85);
+      color: #fff;
+      font-size: 12px;
+      text-align: right;
+    }
+    .mini-act-btn {
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(242, 198, 212, 0.28);
+      font-size: 11px;
+      color: #ffe3ec;
+      white-space: nowrap;
+    }
+    .ed-btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ed-action-btn {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(242, 198, 212, 0.25);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .ed-action-btn.primary {
+      background: linear-gradient(125deg, #b85d79, #7c4262);
+      border-color: #ffb8cf;
+      font-size: 13.5px;
+      padding: 11px 12px;
+    }
+    .ed-action-btn.publish {
+      background: linear-gradient(125deg, #2d8f6f, #1f5c6e);
+      border-color: #8ef0c8;
+      font-size: 13px;
+      padding: 10px 12px;
+    }
+    .dim-inputs {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+    }
+    .dim-inputs input {
+      width: 56px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(242, 198, 212, 0.3);
+      background: rgba(10, 7, 16, 0.9);
+      color: #fff;
+      text-align: center;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="editor-layout">
+    <!-- LEFT: 33 Character Videos List -->
+    <aside class="ed-sidebar">
+      <div class="ed-brand">
+        <span class="eyebrow">CONCAFE STUDIO</span>
+        <h1>视频锚点与多屏比缩放编辑器</h1>
+      </div>
+      <div class="ed-cast-tabs" id="ed_cast_tabs">
+        <button class="ed-tab-btn active" data-cast="all">全部</button>
+        <button class="ed-tab-btn" data-cast="clara">克拉拉</button>
+        <button class="ed-tab-btn" data-cast="emma">艾玛</button>
+        <button class="ed-tab-btn" data-cast="sophia">索菲亚</button>
+      </div>
+      <div class="ed-video-list" id="ed_video_list"></div>
+    </aside>
+
+    <!-- CENTER: 1:1 Live Mobile Viewport Stage -->
+    <main class="ed-center">
+      <div class="ed-topbar">
+        <div class="ed-profile-pills" id="ed_profile_pills"></div>
+
+        <div class="dim-inputs">
+          <span>视口:</span>
+          <input id="inp_vp_w" type="number" min="320" max="600" value="390" />
+          <span>×</span>
+          <input id="inp_vp_h" type="number" min="568" max="1100" value="844" />
+          <span id="lbl_vp_ratio" style="color:var(--gold)">(19.5:9)</span>
+        </div>
+
+        <div class="ed-view-toggles">
+          <button id="tog_ui_cards" class="ed-chip-toggle on">🃏 手牌态</button>
+          <button id="tog_ui_bubble" class="ed-chip-toggle">💬 气泡态</button>
+          <button id="tog_xray" class="ed-chip-toggle on">🔍 透视遮挡区</button>
+          <button id="tog_crosshair" class="ed-chip-toggle on">⊕ 锚点准星</button>
+        </div>
+      </div>
+
+      <div class="ed-safety-bar">
+        <span id="ed_safety_msg" class="safety-ok">✅ 检测中…</span>
+        <span style="color:#cbb5bc;font-size:11px">💡 在手机画面上<b>按住拖拽</b>可移动位置，<b>滚轮</b>可围绕锚点缩放</span>
+      </div>
+
+      <div class="ed-stage-canvas" id="ed_stage_wrap">
+        <div id="ed_phone_frame" class="ed-phone-scaler in-lounge xray-on" style="width:390px;height:844px">
+          <!-- Background -->
+          <div class="stage-bg-wrap">
+            <img class="stage-bg active" src="./assets/backgrounds/shops/milky.jpg" alt="" />
+            <div class="stage-vignette"></div>
+          </div>
+
+          <!-- Video Stage -->
+          <div class="char-stage">
+            <video id="ed_stage_video" class="char-video active" playsinline webkit-playsinline loop muted></video>
+          </div>
+
+          <!-- Center Vertical Axis & X-Ray Safety Lines -->
+          <div class="ed-center-axis"></div>
+          <div id="ed_line_top" class="ed-guide-line" style="top:136px"><span>顶栏底边 (HUD 遮挡线)</span></div>
+          <div id="ed_line_bottom" class="ed-guide-line" style="top:660px"><span>下方 UI 顶边 (膝下遮挡线)</span></div>
+          <div id="ed_screen_crosshair" class="ed-screen-crosshair"></div>
+
+          <!-- Simulated 1:1 Top HUD -->
+          <header class="top-hud" style="pointer-events:none">
+            <div class="hud-row-main">
+              <div class="hud-time-pill">
+                <span class="hud-day">DAY 1</span>
+                <span class="hud-clock">11:00</span>
+                <span class="hud-period">早晨</span>
+              </div>
+              <div class="hud-right-group">
+                <div class="hud-wallet">
+                  <img src="./assets/ui/wallet.svg" alt="" />
+                  <span>¥10,000,000</span>
+                </div>
+                <span class="hud-icon-btn lang-pill">中</span>
+                <span class="hud-icon-btn">⚙</span>
+              </div>
+            </div>
+          </header>
+
+          <!-- Simulated 1:1 Lounge HUD & Bottom Cards / Bubble -->
+          <section id="screen_lounge" class="screen active" style="pointer-events:none">
+            <div id="ed_lounge_hud" class="lounge-hud glass-card">
+              <div class="lounge-title-row">
+                <div class="lounge-girl-info">
+                  <h2 id="ed_hud_cast">克拉拉</h2>
+                  <span class="bond-pill">初次见面</span>
+                  <span class="pose-pill" id="ed_hud_pose">待机</span>
+                  <span class="level-pill l0">平常</span>
+                </div>
+                <div class="lounge-turn-box">
+                  <span class="turn-mini-lbl">剩余回合</span>
+                  <div class="turn-num-row"><strong>12</strong><small>/12</small></div>
+                </div>
+              </div>
+              <div class="lounge-meters">
+                <div class="meter-chip"><img src="./assets/ui/effects/heart-rose.svg" alt="" /><div class="m-body"><div class="m-line"><span>好感</span><strong>25/70</strong></div><div class="m-track"><div class="m-fill love" style="width:35%"></div></div></div></div>
+                <div class="meter-chip"><img src="./assets/ui/pulse.svg" alt="" /><div class="m-body"><div class="m-line"><span>心动</span><strong>20</strong></div><div class="m-track"><div class="m-fill doki" style="width:20%"></div></div></div></div>
+                <div class="meter-chip"><img src="./assets/ui/comfort.svg" alt="" /><div class="m-body"><div class="m-line"><span>安心</span><strong>30</strong></div><div class="m-track"><div class="m-fill comfort" style="width:30%"></div></div></div></div>
+                <div class="meter-chip"><img src="./assets/ui/drop.svg" alt="" /><div class="m-body"><div class="m-line"><span>膀胱</span><strong>0</strong></div><div class="m-track"><div class="m-fill water" style="width:0%"></div></div></div></div>
+              </div>
+            </div>
+
+            <div class="lounge-stage-spacer"></div>
+
+            <!-- Bubble preview -->
+            <div id="ed_sim_bubble" class="lng-bubble glass-card hidden">
+              <div class="bubble-head"><span id="ed_bubble_name">克拉拉</span><img src="./assets/ui/star.svg" alt="" /></div>
+              <p class="bubble-text">欢迎回来，主人！今天想聊些什么呢？请在这里好好放松休息一下吧♪</p>
+              <span class="bubble-next-hint">点击选牌 ▾</span>
+            </div>
+
+            <!-- 3 Hand Cards preview -->
+            <div id="ed_sim_hand" class="lng-hand">
+              <div class="hand-card-btn"><div class="hc-top"><span class="hc-sort">提问</span><span class="hc-chance">95%</span></div><div class="hc-title">平时休息日喜欢做什么？</div><div class="hc-foot"><span class="hc-gain">♥+3 🍀+8</span></div></div>
+              <div class="hand-card-btn kind-move"><div class="hc-top"><span class="hc-sort">♥ H</span><span class="hc-chance">45%</span></div><div class="hc-title">抱紧她</div><div class="hc-foot"><span class="hc-next">→ 拥抱</span><span class="hc-gain">♥+3 💓+10</span></div></div>
+              <div class="hand-card-btn"><div class="hc-top"><span class="hc-sort">闲聊</span><span class="hc-chance sure">必成</span></div><div class="hc-title">这家店闻起来好香好甜呢</div><div class="hc-foot"><span class="hc-gain">♥+1 🍀+10</span></div></div>
+            </div>
+
+            <div class="lounge-bottom-cover"></div>
+
+            <div class="lng-dock glass-card">
+              <div class="dock-btn"><img src="./assets/ui/action-order.svg" alt="" /><span>点单</span></div>
+              <div class="dock-btn"><img src="./assets/ui/action-gift.svg" alt="" /><span>送礼</span></div>
+              <div class="dock-btn"><img src="./assets/ui/deco/bag.svg" alt="" /><span>背包</span></div>
+              <div class="dock-btn"><img src="./assets/ui/action-camera.svg" alt="" /><span>拍立得</span></div>
+              <div class="dock-btn"><img src="./assets/ui/orbit.svg" alt="" /><span>重抽(1)</span></div>
+              <div class="dock-btn"><img src="./assets/ui/deco/profile.svg" alt="" /><span>档案</span></div>
+              <div class="dock-btn leave"><img src="./assets/ui/moon.svg" alt="" /><span>回家</span></div>
+            </div>
+          </section>
+
+          <!-- Interactive Drag & Wheel Surface -->
+          <div id="ed_drag_surface" class="ed-drag-surface" title="拖拽移动位置 · 滚轮缩放"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT: Source Video Anchor Picker, Sliders & Save/Publish -->
+    <aside class="ed-inspector">
+      <div class="ed-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <h3 style="margin:0">🎯 1. 原视频锚点拾取 (16:9 全画幅)</h3>
+          <label style="font-size:11px;color:#d6bec7;display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input id="chk_keep_pos" type="checkbox" checked /> 移锚点保画面
+          </label>
+        </div>
+        <div id="src_monitor_box" class="src-monitor-box" title="点击或拖动设置缩放锚点（如眉心/鼻梁）">
+          <video id="ed_src_video" playsinline webkit-playsinline loop muted></video>
+          <div id="src_crop_rect" class="src-crop-rect"></div>
+          <div id="src_anchor_pin" class="src-anchor-pin"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:6px">
+          <span style="font-size:11px;color:#cbb5bc">绿框 = 手机可见范围 · 圆圈 = 缩放中心锚点</span>
+          <button id="btn_snap_face_center" class="mini-act-btn">锚点水平居中</button>
+        </div>
+
+        <div class="ctrl-row" style="margin-top:10px">
+          <div class="ctrl-head"><span>原视频锚点 X (anchorX)</span></div>
+          <div class="ctrl-inputs">
+            <input id="rng_ax" type="range" min="0" max="1" step="0.005" />
+            <input id="num_ax" class="num-inp" type="number" min="0" max="1" step="0.005" />
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-head"><span>原视频锚点 Y (anchorY)</span></div>
+          <div class="ctrl-inputs">
+            <input id="rng_ay" type="range" min="0" max="1" step="0.005" />
+            <input id="num_ay" class="num-inp" type="number" min="0" max="1" step="0.005" />
+          </div>
+        </div>
+      </div>
+
+      <div class="ed-card">
+        <h3 id="lbl_cur_profile_title">📐 2. 当前适配档位缩放与位置</h3>
+
+        <div class="ctrl-row">
+          <div class="ctrl-head">
+            <span>画面缩放倍率 (scale)</span>
+            <button id="btn_reset_scale" class="mini-act-btn">1.00x</button>
+          </div>
+          <div class="ctrl-inputs">
+            <input id="rng_scale" type="range" min="0.45" max="2.4" step="0.005" />
+            <input id="num_scale" class="num-inp" type="number" min="0.45" max="2.4" step="0.005" />
+          </div>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-head">
+            <span>锚点屏幕水平位置 (screenX)</span>
+            <button id="btn_center_sx" class="mini-act-btn">居中 0.50</button>
+          </div>
+          <div class="ctrl-inputs">
+            <input id="rng_sx" type="range" min="0" max="1" step="0.005" />
+            <input id="num_sx" class="num-inp" type="number" min="-0.5" max="1.5" step="0.005" />
+          </div>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-head">
+            <span>锚点屏幕垂直位置 (screenY)</span>
+            <button id="btn_align_top" class="mini-act-btn">贴齐顶栏底</button>
+          </div>
+          <div class="ctrl-inputs">
+            <input id="rng_sy" type="range" min="-0.2" max="0.9" step="0.005" />
+            <input id="num_sy" class="num-inp" type="number" min="-0.5" max="1.5" step="0.005" />
+          </div>
+        </div>
+      </div>
+
+      <div class="ed-card">
+        <h3>⚡ 3. 快捷批量同步</h3>
+        <div class="ed-btn-stack">
+          <button id="btn_copy_all_profiles" class="ed-action-btn">📋 应用当前缩放/位置到本视频全部 4 种屏比</button>
+          <button id="btn_copy_same_group" class="ed-action-btn">👯 同步到该角色同机位视频 (如待机+表情5支)</button>
+          <button id="btn_reset_video" class="ed-action-btn" style="color:#ffb8c6">↺ 恢复当前视频默认参数</button>
+        </div>
+      </div>
+
+      <div class="ed-card">
+        <h3>💾 4. 保存与发布生效</h3>
+        <div class="ed-btn-stack">
+          <button id="btn_save_local" class="ed-action-btn primary">💾 保存到本地项目 (局域网与本机立即生效)</button>
+          <button id="btn_publish_online" class="ed-action-btn publish">🚀 保存并一键发布到公网 (GitHub Pages)</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+            <button id="btn_export_json" class="ed-action-btn">📥 导出 JSON</button>
+            <button id="btn_import_json" class="ed-action-btn">📤 导入 JSON</button>
+            <a href="./index.html" target="_blank" class="ed-action-btn" style="text-decoration:none;color:var(--cream);display:flex;align-items:center;justify-content:center">🎮 打开游戏</a>
+          </div>
+          <input id="inp_import_file" type="file" accept=".json" class="hidden" />
+          <div id="ed_save_status" style="font-size:11.5px;color:#9ef0c0;text-align:center;min-height:16px"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="./src/editor.js"></script>
+</body>
+</html>

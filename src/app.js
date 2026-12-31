@@ -19,6 +19,11 @@ import { AudioManager } from './audio.js';
 import { WorkController } from './work_view.js';
 import { StoryController } from './story_view.js';
 import { clamp } from './rules/i18n_strings.js';
+import {
+  DEFAULT_VIDEO_ANCHORS,
+  normalizeEntry,
+  computeVideoBox,
+} from './video_framing.js';
 
 const SAVE_KEY = 'concafe_mobile_save_v1';
 const PREF_KEY = 'concafe_mobile_pref_v1';
@@ -109,7 +114,8 @@ function defaultProgress() {
   return {
     photos: [],
     pending_cheki_id: '',
-    money: 6000,
+    money: 10000000,
+    _migrated_10m_v1: true,
     day: 1,
     minute: 1080,
     records: [],
@@ -231,6 +237,7 @@ class ConcafeMobileApp {
     this._videosUnlocked = false;
     this.videoBlobCache = new Map();
     this.preloadedCasts = new Set();
+    this.videoAnchorsMap = { ...DEFAULT_VIDEO_ANCHORS.videos };
 
     this.receptionShop = 'milky';
     this.receptionPicked = 'clara';
@@ -267,7 +274,18 @@ class ConcafeMobileApp {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return defaultProgress();
-      return { ...defaultProgress(), ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      const merged = { ...defaultProgress(), ...parsed };
+      if (!parsed._migrated_10m_v1) {
+        merged.money = Math.max(merged.money || 0, 10000000);
+        merged._migrated_10m_v1 = true;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(merged));
+        } catch {
+          // Ignore write error
+        }
+      }
+      return merged;
     } catch {
       return defaultProgress();
     }
@@ -293,9 +311,24 @@ class ConcafeMobileApp {
     return this.existingAssets.has(clean);
   }
 
+  async loadVideoAnchorsConfig() {
+    try {
+      const res = await fetch(`./src/video_anchors.json?t=${Date.now()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.videos) {
+          this.videoAnchorsMap = { ...DEFAULT_VIDEO_ANCHORS.videos, ...json.videos };
+        }
+      }
+    } catch {
+      // Fallback to built-in DEFAULT_VIDEO_ANCHORS
+    }
+  }
+
   async init() {
     this._bindGlobalEvents();
-    await this.loadLanguageData(this.lang);
+    this._bindAnchorLiveChannel();
+    await Promise.all([this.loadLanguageData(this.lang), this.loadVideoAnchorsConfig()]);
 
     // Lazy-preload only the active/focus cast + any contacted/visited casts for fast mobile cold-boot
     const preloadIds = new Set([this.state.visit_character || 'clara']);
@@ -427,29 +460,39 @@ class ConcafeMobileApp {
     if (nextImg.complete && nextImg.naturalWidth > 0) commit();
   }
 
-  /**
-   * Resolves the horizontal face center `cx` and lower-body concealment threshold `cover`
-   * for any character video using calibrated face detection anchors, browser Shape Detection API,
-   * or `[x, y, w, h]` `face_bounds` fallback.
-   */
-  resolveVideoAnchor(relVideo, faceBounds) {
-    const clean = (relVideo || '').replace(/^\.?\/+/, '');
-    if (VIDEO_FACE_ANCHORS[clean]) return VIDEO_FACE_ANCHORS[clean];
-    if (this._detectedAnchors && this._detectedAnchors[clean]) return this._detectedAnchors[clean];
-    if (faceBounds && faceBounds.length >= 4) {
-      // Original schema stores [x, y, width, height]
-      const cx =
-        faceBounds[0] + faceBounds[2] <= 1.05
-          ? faceBounds[0] + faceBounds[2] * 0.5
-          : (faceBounds[0] + faceBounds[2]) * 0.5;
-      return { cx: clamp(cx, 0.2, 0.8), cover: 0.83 };
+  _bindAnchorLiveChannel() {
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        this._anchorChannel = new BroadcastChannel('concafe_video_anchors');
+        this._anchorChannel.onmessage = (ev) => {
+          if (ev.data && ev.data.videos) {
+            this.videoAnchorsMap = { ...DEFAULT_VIDEO_ANCHORS.videos, ...ev.data.videos };
+            this.reflowActiveVideos();
+          }
+        };
+      } catch {
+        // Ignore unsupported BroadcastChannel
+      }
     }
-    return { cx: 0.5, cover: 0.83 };
+  }
+
+  /**
+   * Resolves the normalized multi-aspect-ratio framing entry for any character video
+   * from `video_anchors.json` (editable in `/editor.html`), live Shape Detection API, or `face_bounds` fallback.
+   */
+  resolveVideoEntry(relVideo, faceBounds) {
+    const clean = (relVideo || '').replace(/^\.?\/+/, '');
+    const raw =
+      (this.videoAnchorsMap && this.videoAnchorsMap[clean]) ||
+      (this._detectedAnchors && this._detectedAnchors[clean]) ||
+      DEFAULT_VIDEO_ANCHORS.videos[clean] ||
+      null;
+    return normalizeEntry(raw, faceBounds);
   }
 
   async detectFaceAnchorLive(videoEl, relVideo) {
     const clean = (relVideo || '').replace(/^\.?\/+/, '');
-    if (!clean || VIDEO_FACE_ANCHORS[clean] || typeof window.FaceDetector !== 'function') return;
+    if (!clean || (this.videoAnchorsMap && this.videoAnchorsMap[clean]) || typeof window.FaceDetector !== 'function') return;
     this._detectedAnchors = this._detectedAnchors || {};
     if (this._detectedAnchors[clean] || videoEl.videoWidth <= 0) return;
     try {
@@ -457,8 +500,9 @@ class ConcafeMobileApp {
       const faces = await detector.detect(videoEl);
       if (faces && faces.length > 0) {
         const box = faces[0].boundingBox;
-        const cx = clamp((box.x + box.width * 0.5) / videoEl.videoWidth, 0.2, 0.8);
-        this._detectedAnchors[clean] = { cx, cover: 0.83 };
+        const ax = clamp((box.x + box.width * 0.5) / videoEl.videoWidth, 0.2, 0.8);
+        const ay = clamp((box.y + box.height * 0.5) / videoEl.videoHeight, 0.1, 0.5);
+        this._detectedAnchors[clean] = normalizeEntry({ anchorX: ax, anchorY: ay });
         this.reflowActiveVideos();
       }
     } catch {
@@ -467,11 +511,7 @@ class ConcafeMobileApp {
   }
 
   /**
-   * Positions a 16:9 character MP4 so that:
-   * 1. The character's true face center (`cx`) sits at EXACT 50% horizontal center of the screen.
-   * 2. Vertically shifted lower below `#lounge_hud` into the natural eye-contact zone.
-   * 3. Scales dynamically on extra-tall phones (20:9 / 21:9) so the knee line (`cover`) and bottom edge
-   *    always sit behind the bottom UI tray (`.lounge-bottom-cover` + `#lng_hand` / `#lng_bubble` + `#lng_dock`).
+   * Positions a 16:9 character MP4 using the multi-aspect-ratio anchor & scale config (`video_anchors.json`).
    */
   frameVideoToFace(videoEl, faceBounds, relVideo = '') {
     if (!videoEl) return;
@@ -491,25 +531,21 @@ class ConcafeMobileApp {
       hudBottom = 52;
     }
 
-    const anchor = this.resolveVideoAnchor(relVideo, faceBounds);
-    const fcx = anchor.cx;
-    const coverNorm = anchor.cover;
-
-    // Tuck top edge 2px behind #lounge_hud so no top horizontal seam ever shows,
-    // while scaling height so knees & below (y_norm >= coverNorm) stay safely behind the bottom UI tray.
-    const vTop = Math.round(hudBottom - 2);
-    const bottomCoverTop = H - 184;
-    const vHeight = Math.ceil(Math.max((bottomCoverTop + 16 - vTop) / coverNorm, H - vTop));
+    const entry = this.resolveVideoEntry(relVideo, faceBounds);
     const aspect =
       videoEl.videoWidth > 0 && videoEl.videoHeight > 0 ? videoEl.videoWidth / videoEl.videoHeight : 16 / 9;
-    const vWidth = Math.ceil(vHeight * aspect);
-    const idealLeft = W * 0.5 - fcx * vWidth;
-    const vLeft = Math.round(clamp(idealLeft, Math.min(0, W - vWidth), 0));
+    const box = computeVideoBox({
+      entry,
+      W,
+      H,
+      hudBottom,
+      videoAspect: aspect,
+    });
 
-    videoEl.style.width = `${vWidth}px`;
-    videoEl.style.height = `${vHeight}px`;
-    videoEl.style.left = `${vLeft}px`;
-    videoEl.style.top = `${vTop}px`;
+    videoEl.style.width = `${box.width}px`;
+    videoEl.style.height = `${box.height}px`;
+    videoEl.style.left = `${box.left}px`;
+    videoEl.style.top = `${box.top}px`;
   }
 
   reflowActiveVideos() {
@@ -2896,6 +2932,10 @@ class ConcafeMobileApp {
           <button id="set_arcade" class="item-act-btn">${this.t('启动街机', '起動')}</button>
         </div>
         <div class="item-row">
+          <div class="item-info"><strong>📐 ${this.t('视频锚点与缩放编辑器', '動画アンカー・ズーム編集')}</strong><p>${this.t('可视化调整不同手机屏比下各视频的锚点与缩放', '画面比率ごとの動画位置・倍率を調整')}</p></div>
+          <button id="set_editor" class="item-act-btn">${this.t('打开编辑器', '開く')}</button>
+        </div>
+        <div class="item-row">
           <div class="item-info"><strong>💎 ${this.t('测试辅助：资金+¥500,000 & 解锁全街区', 'デバッグ支援：資金+50万＆全街解放')}</strong><p>${this.t('方便快速体验全部9家店、买房与送礼', '全店舗・引っ越し・買い物をすぐ試せます')}</p></div>
           <button id="set_boost" class="item-act-btn">+¥500k</button>
         </div>
@@ -2935,6 +2975,12 @@ class ConcafeMobileApp {
         this.closeModal();
         this.launchArcadeInVisit();
       };
+      const edBtn = body.querySelector('#set_editor');
+      if (edBtn) {
+        edBtn.onclick = () => {
+          window.open('./editor.html', '_blank');
+        };
+      }
       body.querySelector('#set_boost').onclick = () => {
         s.money += 500000;
         s.district_unlocked = 3;
