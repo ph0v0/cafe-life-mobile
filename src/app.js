@@ -224,6 +224,13 @@ class ConcafeMobileApp {
     this.currentBgUrl = '';
     this.activeVideoSlot = 'a';
     this.currentVideoUrl = '';
+    this._videoSerial = 0;
+    this._reactSerial = 0;
+    this._reactTimer = 0;
+    this._reactWatchInterval = 0;
+    this._videosUnlocked = false;
+    this.videoBlobCache = new Map();
+    this.preloadedCasts = new Set();
 
     this.receptionShop = 'milky';
     this.receptionPicked = 'clara';
@@ -302,6 +309,7 @@ class ConcafeMobileApp {
 
     if (this.state.visit_active && this.master.Characters[this.state.visit_character]) {
       await this.ensureCastLoaded(this.state.visit_character);
+      await this.preloadCastVideos(this.state.visit_character);
       if (!this.state.hand || this.state.hand.length === 0) Deck.deal(this.state, this.master);
       this.enterLoungeScreen(false);
     } else {
@@ -519,6 +527,207 @@ class ConcafeMobileApp {
     }
   }
 
+  unlockVideoElements() {
+    if (this._videosUnlocked) return;
+    this._videosUnlocked = true;
+    for (const id of ['video_a', 'video_b', 'video_react']) {
+      const v = document.getElementById(id);
+      if (!v) continue;
+      v.muted = true;
+      v.playsInline = true;
+      try {
+        const p = v.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!v.classList.contains('active')) v.pause();
+          }).catch(() => {});
+        }
+      } catch {
+        // Ignore empty-src unlock error
+      }
+    }
+  }
+
+  resolveVideoSrc(relPath) {
+    const clean = (relPath || '').replace(/^\.?\/+/, '');
+    if (this.videoBlobCache.has(clean)) return this.videoBlobCache.get(clean);
+    return './' + clean;
+  }
+
+  collectCastVideos(castId) {
+    const cast = this.master?.Characters?.[castId];
+    if (!cast) return [];
+    const set = new Set();
+    const add = (p) => {
+      if (!p) return;
+      const clean = p.replace(/^\.?\/+/, '');
+      if (clean.endsWith('.mp4') && this.hasAsset(clean)) set.add(clean);
+    };
+    add(cast.idle_video);
+    add(cast.after_h_video);
+    add(cast.smile_video);
+    add(cast.blush_video);
+    add(cast.chuckle_video);
+    add(cast.epilogue_video);
+    for (const rv of cast.reaction_videos || []) add(rv);
+    for (const cs of Object.values(this.master.CastStates || {})) {
+      if (cs.character_id === castId) {
+        add(cs.video);
+        add(cs.aroused_video);
+      }
+    }
+    return Array.from(set);
+  }
+
+  async preloadCastVideos(castId) {
+    if (!castId || this.preloadedCasts.has(castId)) return;
+    const allVideos = this.collectCastVideos(castId);
+    const pending = allVideos.filter((rel) => !this.videoBlobCache.has(rel));
+    if (pending.length === 0) {
+      this.preloadedCasts.add(castId);
+      return;
+    }
+
+    const cast = this.master.Characters[castId];
+    const overlay = document.getElementById('video_preload_overlay');
+    const avaEl = document.getElementById('preload_avatar');
+    const titleEl = document.getElementById('preload_title');
+    const subEl = document.getElementById('preload_sub');
+    const fillEl = document.getElementById('preload_bar_fill');
+    const cntEl = document.getElementById('preload_count');
+    const pctEl = document.getElementById('preload_pct');
+
+    const [c1, c2, crest] = CAFE_THEMES[cast?.shop_id] || CAFE_THEMES.milky;
+    const hasPort = cast && this.hasAsset(cast.portrait);
+    avaEl.style.background = `linear-gradient(135deg,${c1},${c2})`;
+    avaEl.innerHTML = hasPort ? `<img src="./${cast.portrait}" alt="" />` : `<span>${crest}</span>`;
+    titleEl.textContent = this.t(`正在准备 ${cast?.name || ''} 的专属包厢…`, `${cast?.name || ''}のテーブルを準備中…`);
+    subEl.textContent = this.t(
+      '首次聊天正在预下载动态视频，确保切换与互动全程零卡顿',
+      '初回トーク用の動画を読み込んでいます。切り替えが快適になります'
+    );
+
+    const totalFiles = pending.length;
+    let finishedFiles = 0;
+    const fileFractions = new Array(totalFiles).fill(0);
+
+    const updateUi = () => {
+      const sumFrac = fileFractions.reduce((a, b) => a + b, 0);
+      const pct = clamp(Math.round((sumFrac / totalFiles) * 100), 0, 100);
+      fillEl.style.width = `${pct}%`;
+      cntEl.textContent = `${finishedFiles} / ${totalFiles}`;
+      pctEl.textContent = `${pct}%`;
+    };
+    updateUi();
+    overlay.classList.remove('hidden');
+
+    let nextIndex = 0;
+    const workerCount = Math.min(3, totalFiles);
+    const downloadOne = async (idx) => {
+      const rel = pending[idx];
+      try {
+        const res = await fetch('./' + rel);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const contentLen = Number(res.headers.get('content-length') || 0);
+        if (res.body && contentLen > 0) {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            received += value.byteLength;
+            fileFractions[idx] = clamp(received / contentLen, 0, 0.99);
+            updateUi();
+          }
+          const blob = new Blob(chunks, { type: 'video/mp4' });
+          this.videoBlobCache.set(rel, URL.createObjectURL(blob));
+        } else {
+          const buf = await res.arrayBuffer();
+          const blob = new Blob([buf], { type: 'video/mp4' });
+          this.videoBlobCache.set(rel, URL.createObjectURL(blob));
+        }
+      } catch (err) {
+        console.warn('Video preload fallback to direct stream:', rel, err);
+      } finally {
+        fileFractions[idx] = 1;
+        finishedFiles += 1;
+        updateUi();
+      }
+    };
+
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextIndex < totalFiles) {
+        const current = nextIndex++;
+        await downloadOne(current);
+      }
+    });
+
+    await Promise.all(workers);
+    this.preloadedCasts.add(castId);
+    await new Promise((r) => setTimeout(r, 140));
+    overlay.classList.add('hidden');
+  }
+
+  async safePlayVideo(videoEl, wantAudio, volume) {
+    if (!videoEl) return false;
+    videoEl.volume = clamp(volume, 0, 1);
+    videoEl.muted = !wantAudio;
+    try {
+      await videoEl.play();
+      if (!videoEl.paused) return true;
+    } catch {
+      // Mobile Safari / Android Chrome blocked unmuted async play; retry muted immediately so video never freezes
+    }
+    try {
+      videoEl.muted = true;
+      await videoEl.play();
+      return !videoEl.paused;
+    } catch {
+      return false;
+    }
+  }
+
+  waitVideoReady(videoEl, timeoutMs = 2200) {
+    if (videoEl.readyState >= 3) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        videoEl.removeEventListener('canplay', onReady);
+        videoEl.removeEventListener('loadeddata', onReady);
+        videoEl.removeEventListener('error', onErr);
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const onReady = () => done(true);
+      const onErr = () => done(false);
+      videoEl.addEventListener('canplay', onReady, { once: true });
+      videoEl.addEventListener('loadeddata', onReady, { once: true });
+      videoEl.addEventListener('error', onErr, { once: true });
+      const timer = setTimeout(() => done(videoEl.readyState >= 2), timeoutMs);
+    });
+  }
+
+  stopReactionVideo() {
+    this._reactSerial += 1;
+    clearTimeout(this._reactTimer);
+    clearInterval(this._reactWatchInterval);
+    const rv = document.getElementById('video_react');
+    if (!rv) return;
+    rv.onended = null;
+    rv.onerror = null;
+    rv.onstalled = null;
+    rv.classList.remove('active');
+    rv.pause();
+    if (rv.getAttribute('src')) {
+      rv.removeAttribute('src');
+      rv.load();
+    }
+  }
+
   showCharacterStage(castId, stateId = 'idle', explicitVideo = null) {
     const stage = document.getElementById('char_stage');
     stage.classList.remove('hidden');
@@ -542,47 +751,84 @@ class ConcafeMobileApp {
 
     if (relVideo && this.hasAsset(relVideo)) {
       fbEl.classList.add('hidden');
-      const url = './' + relVideo.replace(/^\/+/, '');
+      const cleanKey = relVideo.replace(/^\.?\/+/, '');
+      const srcUrl = this.resolveVideoSrc(cleanKey);
       const face = cs.face_bounds || cast.face_bounds || [0.22, 0, 0.6, 0.44];
       this._activeFaceBounds = face;
       this._activeVideoRel = relVideo;
 
-      if (this.currentVideoUrl === url) {
+      if (this.currentVideoUrl === cleanKey) {
         const curV = document.getElementById(`video_${this.activeVideoSlot}`);
         this.frameVideoToFace(curV, face, relVideo);
         curV.classList.add('active');
-        if (curV.paused) curV.play().catch(() => {});
+        if (curV.paused) {
+          const vol = clamp((cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65, 0, 1);
+          this.safePlayVideo(curV, this.audio.enabled, vol);
+        }
         return;
       }
 
-      this.currentVideoUrl = url;
-      const nextSlot = this.activeVideoSlot === 'a' ? 'b' : 'a';
+      // Always clear any lingering reaction overlay before switching base video so layers never double-stack
+      this.stopReactionVideo();
+      this.currentVideoUrl = cleanKey;
+      const serial = ++this._videoSerial;
+      const prevSlot = this.activeVideoSlot;
+      const nextSlot = prevSlot === 'a' ? 'b' : 'a';
       const nextV = document.getElementById(`video_${nextSlot}`);
-      const curV = document.getElementById(`video_${this.activeVideoSlot}`);
+      const prevV = document.getElementById(`video_${prevSlot}`);
+      const vol = clamp((cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65, 0, 1);
+
+      nextV.classList.remove('active');
+      nextV.style.zIndex = '2';
+      prevV.style.zIndex = '1';
       this.frameVideoToFace(nextV, face, relVideo);
-      nextV.src = url;
-      nextV.muted = !this.audio.enabled;
-      nextV.volume = clamp((cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65, 0, 1);
-      nextV.onloadeddata = () => {
+      nextV.src = srcUrl;
+      nextV.load();
+
+      (async () => {
+        const ready = await this.waitVideoReady(nextV, 2500);
+        if (this._videoSerial !== serial) return;
         this.frameVideoToFace(nextV, face, relVideo);
         this.detectFaceAnchorLive(nextV, relVideo);
-        nextV.play().catch(() => {});
-        nextV.classList.add('active');
-        curV.classList.remove('active');
-        setTimeout(() => {
-          if (this.activeVideoSlot !== (curV.id === 'video_a' ? 'a' : 'b')) curV.pause();
-        }, 420);
+        const playing = ready && (await this.safePlayVideo(nextV, this.audio.enabled, vol));
+        if (this._videoSerial !== serial) {
+          nextV.pause();
+          return;
+        }
+        if (!playing) {
+          // Never reveal a frozen upper video frame if playback failed
+          nextV.classList.remove('active');
+          this.currentVideoUrl = '';
+          return;
+        }
         this.activeVideoSlot = nextSlot;
-      };
+        nextV.classList.add('active');
+        prevV.classList.remove('active');
+        setTimeout(() => {
+          if (this._videoSerial === serial && this.activeVideoSlot === nextSlot) {
+            prevV.pause();
+            if (prevV.getAttribute('src')) {
+              prevV.removeAttribute('src');
+              prevV.load();
+            }
+          }
+        }, 380);
+      })();
     } else {
       // Boutique Portrait Card Stage for non-trial casts / excluded H-poses
+      this._videoSerial += 1;
+      this.stopReactionVideo();
       this.currentVideoUrl = '';
       this._activeFaceBounds = null;
       this._activeVideoRel = '';
-      vidA.classList.remove('active');
-      vidB.classList.remove('active');
-      vidA.pause();
-      vidB.pause();
+      for (const v of [vidA, vidB]) {
+        v.classList.remove('active');
+        v.pause();
+        if (v.getAttribute('src')) {
+          v.removeAttribute('src');
+          v.load();
+        }
+      }
       const [c1, c2, crest] = CAFE_THEMES[cast.shop_id] || CAFE_THEMES.milky;
       const hasPort = this.hasAsset(cast.portrait);
       const shopName = this.master.Shops[cast.shop_id]?.name || '';
@@ -607,33 +853,75 @@ class ConcafeMobileApp {
     if (!cast) return;
     const rel = kind === 'blush' ? cast.blush_video : kind === 'chuckle' ? cast.chuckle_video : cast.smile_video;
     if (!rel || !this.hasAsset(rel)) return;
+
+    this.stopReactionVideo();
+    const rSerial = this._reactSerial;
     const rv = document.getElementById('video_react');
     const face = cast.face_bounds || [0.22, 0, 0.6, 0.44];
     this._reactFaceBounds = face;
     this._reactVideoRel = rel;
+    rv.style.zIndex = '3';
     this.frameVideoToFace(rv, face, rel);
-    rv.src = './' + rel.replace(/^\/+/, '');
-    rv.muted = !this.audio.enabled;
-    rv.volume = 0.5;
-    rv.onloadeddata = () => {
+    rv.src = this.resolveVideoSrc(rel);
+    rv.load();
+
+    (async () => {
+      const ready = await this.waitVideoReady(rv, 1800);
+      if (this._reactSerial !== rSerial || !ready) return;
       this.frameVideoToFace(rv, face, rel);
       this.detectFaceAnchorLive(rv, rel);
+      const playing = await this.safePlayVideo(rv, this.audio.enabled, 0.5);
+      if (this._reactSerial !== rSerial || !playing || rv.paused) {
+        this.stopReactionVideo();
+        return;
+      }
+
+      // Only reveal reaction layer AFTER confirming it is actively playing
       rv.classList.add('active');
-      rv.play().catch(() => {});
-    };
-    rv.onended = () => {
-      rv.classList.remove('active');
-    };
+      const cleanUp = () => {
+        if (this._reactSerial === rSerial) this.stopReactionVideo();
+      };
+      rv.onended = cleanUp;
+      rv.onerror = cleanUp;
+      rv.onstalled = cleanUp;
+
+      const durMs = clamp(((Number.isFinite(rv.duration) && rv.duration > 0 ? rv.duration : 3.2) * 1000) + 250, 1200, 6500);
+      this._reactTimer = setTimeout(cleanUp, durMs);
+
+      // Watchdog: if mobile browser pauses/freezes reaction mid-clip, immediately dismiss it so it never freezes over base video
+      let lastTime = rv.currentTime;
+      let stuckTicks = 0;
+      this._reactWatchInterval = setInterval(() => {
+        if (this._reactSerial !== rSerial) return;
+        if (rv.paused || rv.ended) {
+          cleanUp();
+          return;
+        }
+        if (Math.abs(rv.currentTime - lastTime) < 0.01) {
+          stuckTicks += 1;
+          if (stuckTicks >= 3) cleanUp();
+        } else {
+          stuckTicks = 0;
+          lastTime = rv.currentTime;
+        }
+      }, 280);
+    })();
   }
 
   hideCharacterStage() {
+    this._videoSerial += 1;
+    this.stopReactionVideo();
     this.currentVideoUrl = '';
     const stage = document.getElementById('char_stage');
     stage.classList.add('hidden');
-    for (const id of ['video_a', 'video_b', 'video_react']) {
+    for (const id of ['video_a', 'video_b']) {
       const v = document.getElementById(id);
       v.classList.remove('active');
       v.pause();
+      if (v.getAttribute('src')) {
+        v.removeAttribute('src');
+        v.load();
+      }
     }
   }
 
@@ -665,6 +953,8 @@ class ConcafeMobileApp {
     document.getElementById('lng_ejac_lbl').textContent = this.t('射精感', '射精感');
     document.getElementById('lbl_dock_order').textContent = this.t('点单', '注文');
     document.getElementById('lbl_dock_gift').textContent = this.t('送礼', '贈りもの');
+    const dockBag = document.getElementById('lbl_dock_bag');
+    if (dockBag) dockBag.textContent = this.t('背包', '持ち物');
     document.getElementById('lbl_dock_cheki').textContent = this.t('拍立得', 'チェキ');
     document.getElementById('lbl_dock_prof').textContent = this.t('档案', '記録');
     document.getElementById('lbl_dock_leave').textContent = this.t('回家', '帰る');
@@ -1135,6 +1425,7 @@ class ConcafeMobileApp {
   }
 
   async doEnterCafe(shopId, nominateCastOrFalse) {
+    this.unlockVideoElements();
     const s = this.state;
     const m = this.master;
     if (typeof nominateCastOrFalse === 'string') {
@@ -1148,6 +1439,8 @@ class ConcafeMobileApp {
       return;
     }
     await this.ensureCastLoaded(idOrErr);
+    // Pre-download all dynamic MP4 videos for this heroine on first chat so Wi-Fi/mobile playback never stalls
+    await this.preloadCastVideos(idOrErr);
     Achievements.note(s, m, 'enter', { nominated: Boolean(nominateCastOrFalse), shop: shopId });
     Deck.enter_visit(s, m);
     this.scanAchievements();
@@ -2109,18 +2402,77 @@ class ConcafeMobileApp {
   openBagModal() {
     const s = this.state;
     const m = this.master;
-    const place = this.screen === 'city' ? 'city' : 'home';
+    const inLounge = Boolean(s.visit_active) || this.screen === 'lounge';
+    const place = inLounge ? 'lounge' : this.screen === 'city' ? 'city' : 'home';
     const owned = (s.bag || []).filter((b) => b.quantity > 0 && m.Items[b.item_id]);
 
-    const html =
+    const hDesc = Condition.describe(s, m, 'hunger');
+    const sDesc = Condition.describe(s, m, 'spirit');
+    const buffNamesZh = {
+      conversation: '会话成功率+8%',
+      perfume: '清香+6%',
+      alluring_perfume: '魅惑心动×1.4',
+      focus: '擦洗力+10%',
+      sleep: '安眠精神+20',
+      endurance: '持久射精减半',
+      tobacco_smell: '烟味−5%',
+    };
+    const buffNamesJa = {
+      conversation: '会話+8%',
+      perfume: '香り+6%',
+      alluring_perfume: '魅惑×1.4',
+      focus: '集中+10%',
+      sleep: '安眠+20',
+      endurance: '持久×0.5',
+      tobacco_smell: '煙草臭−5%',
+    };
+    const bMap = this.lang === 'ja' ? buffNamesJa : buffNamesZh;
+    const activeBuffs = (s.buffs || []).filter((b) => bMap[b.id] && Life.buff(s, b.id));
+
+    const statusHeaderHtml = `
+      <div class="bag-status-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="eyebrow" style="color:var(--gold)">${this.t('当前自身状态', '現在のコンディション')}</span>
+          <span style="font-size:11px;color:#dec8d0">${inLounge ? this.t('店内进食/补给不消耗回合', '店内の飲食・ケアはターン消費なし') : `${this.t('钱包', '所持金')}: ¥${(s.money || 0).toLocaleString()}`}</span>
+        </div>
+        <div class="bag-status-grid">
+          <div class="bag-stat-box">
+            <div class="bag-stat-head">
+              <span>🍚 ${this.t('饱腹度', 'お腹')}</span>
+              <strong style="color:#ffd48a">${Math.round(s.hunger)} / 100</strong>
+            </div>
+            <div class="cond-track" style="height:5px"><div class="cond-fill hunger" style="width:${clamp(s.hunger, 0, 100)}%"></div></div>
+            <span class="bag-stat-hint">${hDesc.label}${hDesc.hint ? ` · ${hDesc.hint}` : ''}</span>
+          </div>
+          <div class="bag-stat-box">
+            <div class="bag-stat-head">
+              <span>✨ ${this.t('精神力', '精神')}</span>
+              <strong style="color:#b8c8ff">${Math.round(s.spirit)} / 100</strong>
+            </div>
+            <div class="cond-track" style="height:5px"><div class="cond-fill spirit" style="width:${clamp(s.spirit, 0, 100)}%"></div></div>
+            <span class="bag-stat-hint">${sDesc.label}${sDesc.hint ? ` · ${sDesc.hint}` : ''}</span>
+          </div>
+        </div>
+        ${
+          activeBuffs.length > 0
+            ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">
+                ${activeBuffs.map((b) => `<span class="buff-tag">✦ ${bMap[b.id]}</span>`).join('')}
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+
+    const listHtml =
       owned.length === 0
-        ? `<p style="text-align:center;color:#cbb5bc;padding:28px">${this.t('背包空空如也，去街上的便利店或礼品店逛逛吧！', '持ちものがありません。街のお店で買ってこよう！')}</p>`
+        ? `<p style="text-align:center;color:#cbb5bc;padding:24px">${this.t('背包里暂无食物或道具，去街上的便利店或药妆店买些补给吧！', '持ちものがありません。街のお店で買ってこよう！')}</p>`
         : `
       <div class="item-card-list">
         ${owned
           .map((b) => {
             const it = m.Items[b.item_id];
-            const useErr = it.kind === 'tool' ? null : Life.use_reason(s, it, place, m);
+            const isGift = it.kind === 'gift';
+            const useErr = isGift ? (inLounge ? null : Life.use_reason(s, it, place, m)) : it.kind === 'tool' ? null : Life.use_reason(s, it, place, m);
             const hasImg = this.hasAsset(it.image);
             return `
               <div class="item-row">
@@ -2131,7 +2483,7 @@ class ConcafeMobileApp {
                   <span class="item-effect-tag">${Life.effect(it, m)}</span>
                 </div>
                 <button class="item-act-btn" data-use-bag="${it.id}" ${useErr ? 'disabled' : ''}>
-                  ${it.kind === 'gift' ? this.t('店内送出', 'お店で渡す') : this.t('使用', '使う')}
+                  ${isGift ? (inLounge ? this.t('送给她', '渡す') : this.t('店内送出', 'お店で渡す')) : this.t('食用/使用', '使う')}
                 </button>
               </div>
             `;
@@ -2139,10 +2491,21 @@ class ConcafeMobileApp {
           .join('')}
       </div>
     `;
-    this.openCustomModal('INVENTORY', this.t('随身背包 · 饮食与护理', '持ちもの・食事'), html, (body) => {
+    const html = statusHeaderHtml + listHtml;
+
+    this.openCustomModal('INVENTORY & STATUS', this.t('随身背包 · 状态与补给', '持ちもの・コンディション'), html, (body) => {
       body.querySelectorAll('[data-use-bag]').forEach((btn) => {
         btn.onclick = () => {
           const id = btn.getAttribute('data-use-bag');
+          const item = m.Items[id];
+          if (item && item.kind === 'gift' && inLounge) {
+            const giftAct = Object.values(m.Actions || {}).find((a) => a.category === 'gift' && a.item_id === id);
+            if (giftAct) {
+              this.closeModal();
+              this.executeLoungeAction(giftAct.id);
+              return;
+            }
+          }
           const res = Life.use(s, m, id, place);
           if (res.error) {
             this.toast(res.error);
@@ -2157,6 +2520,7 @@ class ConcafeMobileApp {
           this.save();
           this.refreshHud();
           if (this.screen === 'home') this.renderHome();
+          else if (this.screen === 'lounge') this.renderLounge();
           this.openBagModal();
         };
       });
@@ -2646,7 +3010,10 @@ class ConcafeMobileApp {
   }
 
   _bindGlobalEvents() {
-    document.body.addEventListener('pointerdown', () => this.audio.unlock(), { once: true });
+    document.body.addEventListener('pointerdown', () => {
+      this.audio.unlock();
+      this.unlockVideoElements();
+    });
     window.addEventListener('resize', () => this.reflowActiveVideos());
 
     document.getElementById('btn_lang_toggle').onclick = () => this.toggleLanguage();
@@ -2746,6 +3113,7 @@ class ConcafeMobileApp {
         const act = btn.getAttribute('data-lounge-dock');
         if (act === 'order') this.openLoungeActionSheet('order');
         else if (act === 'gift') this.openLoungeActionSheet('gift');
+        else if (act === 'bag') this.openBagModal();
         else if (act === 'cheki') this.executeLoungeAction('cheki');
         else if (act === 'reroll') {
           const err = Deck.reroll(this.state, this.master);

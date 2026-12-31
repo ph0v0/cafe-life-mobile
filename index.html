@@ -330,6 +330,10 @@
             <img src="./assets/ui/action-gift.svg" alt="" />
             <span id="lbl_dock_gift">送礼</span>
           </button>
+          <button class="dock-btn" data-lounge-dock="bag">
+            <img src="./assets/ui/deco/bag.svg" alt="" />
+            <span id="lbl_dock_bag">背包</span>
+          </button>
           <button class="dock-btn" data-lounge-dock="cheki">
             <img src="./assets/ui/action-camera.svg" alt="" />
             <span id="lbl_dock_cheki">拍立得</span>
@@ -408,6 +412,23 @@
           <button id="btn_modal_close" class="modal-close-btn">×</button>
         </div>
         <div id="modal_body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Pre-Chat Character Video Preloader Overlay -->
+    <div id="video_preload_overlay" class="preload-overlay hidden">
+      <div class="preload-card glass-card">
+        <div id="preload_avatar" class="boutique-avatar" style="width:76px;height:76px;margin-bottom:10px;font-size:28px"></div>
+        <span class="eyebrow">PREPARING PRIVATE TABLE</span>
+        <h3 id="preload_title" style="font-size:18px;margin:4px 0 6px">正在准备专属席位…</h3>
+        <p id="preload_sub" style="font-size:12px;color:#dec8d0;margin-bottom:12px">首次接待正在预下载高清动态影像，确保互动全程零卡顿</p>
+        <div class="preload-bar-track">
+          <div id="preload_bar_fill" class="preload-bar-fill" style="width:0%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--gold);margin-top:6px">
+          <span id="preload_count">0 / 0</span>
+          <strong id="preload_pct">0%</strong>
+        </div>
       </div>
     </div>
 

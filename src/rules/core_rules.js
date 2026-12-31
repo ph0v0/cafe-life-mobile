@@ -255,20 +255,22 @@ export const Life = {
   },
   use_reason(s, item, place, master) {
     const t = tr(master);
-    if (s.visit_active || (place !== 'home' && place !== 'city')) return t.err_use_place;
+    const inLounge = Boolean(s.visit_active) || place === 'lounge';
+    if (!inLounge && place !== 'home' && place !== 'city') return t.err_use_place;
     if (!item || (item.kind !== 'food' && item.kind !== 'consumable')) return t.err_use_gift;
-    if (place === 'city' && !item.usable_in_city) {
+    if (place === 'city' && !inLounge && !item.usable_in_city) {
       return item.kind === 'food' ? t.err_use_food_home : t.err_use_item_home;
     }
     let quantity = 0;
     for (const b of s.bag || []) if (b.item_id === item.id) quantity = b.quantity;
     if (quantity <= 0) return t.err_no_item;
     if (item.id === StoryRules.DREAM_ITEM) {
+      if (inLounge) return t.err_use_item_home;
       if (s.sleep_pending) return t.err_dream_sleep;
       if (StoryRules.dream_pending(s)) return t.err_dream_pending;
       return null;
     }
-    if (s.minute + (item.use_minutes || 10) > 1440) return t.err_too_late_use;
+    if (!inLounge && s.minute + (item.use_minutes || 10) > 1440) return t.err_too_late_use;
     if (
       (item.hunger || 0) >= 0 &&
       (item.spirit || 0) >= 0 &&
@@ -283,6 +285,7 @@ export const Life = {
   use(s, master, id, place) {
     this.ensure(s);
     const item = master.Items[id];
+    const inLounge = Boolean(s.visit_active) || place === 'lounge';
     const why = this.use_reason(s, item, place, master);
     if (why) return { error: why };
     for (const b of s.bag) {
@@ -295,7 +298,9 @@ export const Life = {
       StoryRules.begin_dream(s);
       return { item, dream: true, hunger: 0, spirit: 0 };
     }
-    s.minute += item.use_minutes || 10;
+    if (!inLounge) {
+      s.minute += item.use_minutes || 10;
+    }
     const [hunger, spirit] = this.change(s, item.hunger || 0, item.spirit || 0);
     if (item.buff_id) this.add_buff(s, item.buff_id, item.buff_minutes || 300);
     const smelly = id === 'cigarettes' && this.smoke(s);
