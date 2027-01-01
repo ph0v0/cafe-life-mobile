@@ -395,7 +395,11 @@ class ConcafeMobileApp {
 
   async loadLanguageData(lang) {
     this.lang = lang === 'ja' ? 'ja' : 'zh';
-    const core = await this._fetchApiJson(`./api/core?lang=${this.lang}`, `./static_api/core.${this.lang}.json`);
+    const dataVer = '20270101_p2b';
+    const core = await this._fetchApiJson(
+      `./api/core?lang=${this.lang}&v=${dataVer}`,
+      `./static_api/core.${this.lang}.json?v=${dataVer}`
+    );
     this.existingAssets = new Set(core.existingAssets || []);
     this.master = {
       ...core,
@@ -423,7 +427,11 @@ class ConcafeMobileApp {
     const enc = encodeURIComponent(castId);
     const hasZhCastBundle = castId === 'clara' || castId === 'emma' || castId === 'sophia';
     const staticLang = this.lang === 'zh' && hasZhCastBundle ? 'zh' : 'ja';
-    const data = await this._fetchApiJson(`./api/cast/${enc}?lang=${this.lang}`, `./static_api/cast/${enc}.${staticLang}.json`);
+    const dataVer = '20270101_p2b';
+    const data = await this._fetchApiJson(
+      `./api/cast/${enc}?lang=${this.lang}&v=${dataVer}`,
+      `./static_api/cast/${enc}.${staticLang}.json?v=${dataVer}`
+    );
     for (const key of [
       'Cards',
       'CardLines',
