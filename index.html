@@ -19,10 +19,11 @@
       <div id="stage_vignette" class="stage-vignette"></div>
     </div>
 
-    <!-- Layer 1: Character Video & Boutique Fallback Stage (Lounge / Story) -->
+    <!-- Layer 1: 4-Node Original game.luau Character Video Stack & Boutique Fallback -->
     <div id="char_stage" class="char-stage hidden">
-      <video id="video_a" class="char-video" playsinline webkit-playsinline loop muted></video>
-      <video id="video_b" class="char-video" playsinline webkit-playsinline loop muted></video>
+      <video id="video_idle" class="char-video idle-floor" playsinline webkit-playsinline loop muted></video>
+      <video id="video_a" class="char-video scene-slot-a" playsinline webkit-playsinline loop muted></video>
+      <video id="video_b" class="char-video scene-slot-b" playsinline webkit-playsinline loop muted></video>
       <video id="video_react" class="char-video react-video" playsinline webkit-playsinline muted></video>
       <div id="char_fallback" class="char-fallback hidden"></div>
       <div id="arousal_aura_overlay" class="arousal-aura-overlay"></div>
@@ -291,8 +292,9 @@
           <div id="lng_topic_row" class="lng-topic-row"></div>
         </div>
 
-        <!-- Eye button to hide UI and admire scene/video -->
+        <!-- Eye button to hide UI and admire scene/video + Intro/First-Loop Skip Pill -->
         <button id="btn_toggle_ui" class="floating-eye-btn" title="隐藏/显示界面">👁</button>
+        <button id="btn_intro_skip" class="intro-skip-btn hidden">跳过演出 ⏭</button>
 
         <!-- Center Stage Banners & Speech Bubble (positioned below face safe-zone) -->
         <div class="lounge-stage-spacer" id="lounge_tap_zone">
@@ -412,6 +414,18 @@
           <button id="btn_modal_close" class="modal-close-btn">×</button>
         </div>
         <div id="modal_body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Album Video Replay Overlay (album_videos.luau) -->
+    <div id="album_video_overlay" class="album-video-overlay hidden">
+      <video id="album_replay_video" class="char-video active" playsinline webkit-playsinline loop></video>
+      <div class="album-replay-top">
+        <div class="album-rec-pill"><span class="rec-dot"></span>REC · <span id="album_replay_title">动态回放</span></div>
+        <div style="display:flex;gap:6px">
+          <button id="btn_album_replay_restart" class="mini-pill-btn">↻ 重播</button>
+          <button id="btn_album_replay_close" class="mini-pill-btn danger">✕ 关闭</button>
+        </div>
       </div>
     </div>
 

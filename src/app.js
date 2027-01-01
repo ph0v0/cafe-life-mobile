@@ -228,16 +228,37 @@ class ConcafeMobileApp {
     this.screen = 'home';
     this.activeBgSlot = 'a';
     this.currentBgUrl = '';
-    this.activeVideoSlot = 'a';
-    this.currentVideoUrl = '';
-    this._videoSerial = 0;
-    this._reactSerial = 0;
-    this._reactTimer = 0;
-    this._reactWatchInterval = 0;
     this._videosUnlocked = false;
     this.videoBlobCache = new Map();
     this.preloadedCasts = new Set();
     this.videoAnchorsMap = { ...DEFAULT_VIDEO_ANCHORS.videos };
+
+    // 1:1 game.luau 4-layer video director state (idle_video + scene_a + scene_b + smile_video)
+    this.sceneSlot = '';
+    this.sceneVideoNow = '';
+    this.scenes = {
+      a: this._emptySlotState(),
+      b: this._emptySlotState(),
+    };
+    this.smileState = {
+      pending: false,
+      active: false,
+      ending: false,
+      started: 0,
+      fadeIn: 0,
+      fadeOut: 0,
+      last: '',
+      serial: 0,
+    };
+    this.idleFloorPath = '';
+    this.idleFloorPending = false;
+    this._restroomAway = false;
+    this._firstLoopHold = null;
+    this._introMode = null; // { slot, loop, isTake, started, onIntroDone }
+    this._deferredUndress = null; // { intro, afterState, postSteps }
+    this._farewellStarted = false;
+    this._postHShowing = false;
+    this._videoTickerRaf = 0;
 
     this.receptionShop = 'milky';
     this.receptionPicked = 'clara';
@@ -549,16 +570,10 @@ class ConcafeMobileApp {
   }
 
   reflowActiveVideos() {
-    if (this._activeFaceBounds || this._activeVideoRel) {
-      const curV = document.getElementById(`video_${this.activeVideoSlot}`);
-      if (curV && curV.classList.contains('active')) {
-        this.frameVideoToFace(curV, this._activeFaceBounds, this._activeVideoRel);
-      }
-    }
-    if (this._reactFaceBounds || this._reactVideoRel) {
-      const rv = document.getElementById('video_react');
-      if (rv && rv.classList.contains('active')) {
-        this.frameVideoToFace(rv, this._reactFaceBounds, this._reactVideoRel);
+    for (const id of ['video_idle', 'video_a', 'video_b', 'video_react', 'album_replay_video']) {
+      const v = document.getElementById(id);
+      if (v && v._relVideo) {
+        this.frameVideoToFace(v, v._faceBounds || null, v._relVideo);
       }
     }
   }
@@ -566,7 +581,7 @@ class ConcafeMobileApp {
   unlockVideoElements() {
     if (this._videosUnlocked) return;
     this._videosUnlocked = true;
-    for (const id of ['video_a', 'video_b', 'video_react']) {
+    for (const id of ['video_idle', 'video_a', 'video_b', 'video_react', 'album_replay_video']) {
       const v = document.getElementById(id);
       if (!v) continue;
       v.muted = true;
@@ -575,7 +590,7 @@ class ConcafeMobileApp {
         const p = v.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
-            if (!v.classList.contains('active')) v.pause();
+            if (!v._keepPlaying) v.pause();
           }).catch(() => {});
         }
       } catch {
@@ -610,7 +625,14 @@ class ConcafeMobileApp {
       if (cs.character_id === castId) {
         add(cs.video);
         add(cs.aroused_video);
+        add(cs.intro_video);
+        add(cs.climax_video);
+        add(cs.climax_followup_video);
+        add(cs.climax_alt_video);
       }
+    }
+    for (const card of Object.values(this.master.Cards || {})) {
+      if ((card.character_ids || []).includes(castId)) add(card.video);
     }
     return Array.from(set);
   }
@@ -747,127 +769,631 @@ class ConcafeMobileApp {
     });
   }
 
-  stopReactionVideo() {
-    this._reactSerial += 1;
-    clearTimeout(this._reactTimer);
-    clearInterval(this._reactWatchInterval);
-    const rv = document.getElementById('video_react');
-    if (!rv) return;
-    rv.onended = null;
-    rv.onerror = null;
-    rv.onstalled = null;
-    rv.classList.remove('active');
-    rv.pause();
-    if (rv.getAttribute('src')) {
-      rv.removeAttribute('src');
-      rv.load();
+  // ─── 1:1 game.luau 4-Node Video Director (idle_floor + scene_a + scene_b + smile_react) ───
+  _emptySlotState() {
+    return {
+      pending: false,
+      active: false,
+      ending: false,
+      hold: false,
+      started: 0,
+      fadeIn: 0,
+      fadeOut: 0,
+      fadeDur: 0.3,
+      volume: 0.55,
+      currentRel: '',
+      loopRel: '',
+      queue: [],
+      faceBounds: null,
+      serial: 0,
+    };
+  }
+
+  markVideoSeen(castId, relPath) {
+    if (!castId || !relPath || !this.state) return;
+    const clean = relPath.replace(/^\.?\/+/, '');
+    if (!clean.endsWith('.mp4')) return;
+    const record = Rules.character(this.state, castId);
+    const flag = 'album_video:' + clean;
+    if (!Rules.has_flag(record, flag)) {
+      Rules.grant_flag(record, flag);
+      this.save();
     }
   }
 
-  showCharacterStage(castId, stateId = 'idle', explicitVideo = null) {
+  ensureVideoTicker() {
+    if (this._videoTickerRaf) return;
+    let lastTs = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      this._tickVideoDirector(now / 1000, dt);
+      if (!document.getElementById('char_stage')?.classList.contains('hidden')) {
+        this._videoTickerRaf = requestAnimationFrame(tick);
+      } else {
+        this._videoTickerRaf = 0;
+      }
+    };
+    this._videoTickerRaf = requestAnimationFrame(tick);
+  }
+
+  _syncSceneFocusClass() {
+    const shell = document.getElementById('phone_shell');
+    const skipBtn = document.getElementById('btn_intro_skip');
+    const holding = Boolean(this._firstLoopHold || this._introMode);
+    if (shell) shell.classList.toggle('scene-focus', holding && this.screen === 'lounge');
+    if (skipBtn) {
+      skipBtn.textContent = `${this.t('跳过演出', 'スキップ')} ⏭`;
+      skipBtn.classList.toggle('hidden', !(this._introMode && this.screen === 'lounge'));
+    }
+  }
+
+  skipIntroOrHold() {
+    if (this._introMode) {
+      const im = this._introMode;
+      this._introMode = null;
+      const v = document.getElementById(`video_${im.slot}`);
+      const s = this.scenes[im.slot];
+      if (v && s && im.loop) {
+        s.queue = [];
+        s.currentRel = im.loop;
+        v.onended = null;
+        v.loop = true;
+        this._attachAndPlayVideo(v, im.loop, s.faceBounds, this.audio.enabled, s.volume);
+      }
+      const cb = im.onIntroDone;
+      this._syncSceneFocusClass();
+      if (cb) cb();
+      if (im.isTake) this.applyStateVideo(false);
+      return;
+    }
+    if (this._firstLoopHold) {
+      this._firstLoopHold = null;
+      this._syncSceneFocusClass();
+    }
+  }
+
+  async _attachAndPlayVideo(videoEl, relPath, faceBounds, wantAudio, volume) {
+    if (!videoEl || !relPath) return false;
+    const clean = relPath.replace(/^\.?\/+/, '');
+    videoEl._relVideo = clean;
+    videoEl._faceBounds = faceBounds;
+    videoEl._keepPlaying = true;
+    this.frameVideoToFace(videoEl, faceBounds, clean);
+    const targetSrc = this.resolveVideoSrc(clean);
+    if (videoEl.getAttribute('data-clean-key') !== clean) {
+      videoEl.setAttribute('data-clean-key', clean);
+      videoEl.src = targetSrc;
+      videoEl.load();
+    }
+    const ready = await this.waitVideoReady(videoEl, 2200);
+    if (videoEl.getAttribute('data-clean-key') !== clean) return false;
+    this.frameVideoToFace(videoEl, faceBounds, clean);
+    this.detectFaceAnchorLive(videoEl, clean);
+    return ready && (await this.safePlayVideo(videoEl, wantAudio, volume));
+  }
+
+  prepareIdleFloor(castId) {
+    const cast = this.master?.Characters?.[castId];
+    const idleV = document.getElementById('video_idle');
+    if (!cast || !idleV || !cast.idle_video || !this.hasAsset(cast.idle_video)) return;
+    const clean = cast.idle_video.replace(/^\.?\/+/, '');
+    if (this.idleFloorPath === clean && idleV.getAttribute('data-clean-key') === clean) {
+      if (idleV.paused && !this._restroomAway) {
+        this.safePlayVideo(idleV, this.audio.enabled, (cast.idle_volume ?? 0.55) * 0.65);
+      }
+      return;
+    }
+    this.idleFloorPath = clean;
+    this.idleFloorPending = true;
+    idleV.style.opacity = '0';
+    idleV.loop = true;
+    this._attachAndPlayVideo(idleV, clean, cast.face_bounds, this.audio.enabled, (cast.idle_volume ?? 0.55) * 0.65);
+  }
+
+  /**
+   * 1:1 port of `dismiss_smile()` (game.luau:814):
+   * Smoothly fades out active smile/reaction over 0.26s instead of hard cutting, or aborts pending reaction immediately.
+   */
+  dismissSmile() {
+    const rv = document.getElementById('video_react');
+    const sm = this.smileState;
+    sm.serial += 1;
+    if (!rv) return;
+    if (sm.active && !sm.ending) {
+      sm.ending = true;
+      sm.fadeOut = performance.now() / 1000;
+    } else if (!sm.active) {
+      sm.pending = false;
+      rv._keepPlaying = false;
+      rv.pause();
+      rv.style.opacity = '0';
+    }
+  }
+
+  stopReactionVideo() {
+    this.smileState.serial += 1;
+    this.smileState.pending = false;
+    this.smileState.active = false;
+    this.smileState.ending = false;
+    const rv = document.getElementById('video_react');
+    if (!rv) return;
+    rv._keepPlaying = false;
+    rv.pause();
+    rv.style.opacity = '0';
+  }
+
+  /**
+   * 1:1 port of `play_reaction` & `play_smile` (game.luau:797–830):
+   * Anti-repeat candidate selection from `cast.reaction_videos`, 0.16s fade-in, and -0.35s pre-end 0.26s dissolve-out.
+   */
+  playReaction(appeal = 0, lewd = false) {
+    if (!this.state?.visit_active) return;
+    const castId = this.state.visit_character;
+    const record = Rules.character(this.state, castId);
+    const kind = Rules.reaction_kind(this.master, record, appeal, Boolean(lewd), Math.random());
+    this.playReactionVideo(castId, kind);
+  }
+
+  playReactionVideo(castId, kind = 'smile') {
+    const cast = this.master?.Characters?.[castId];
+    if (!cast) return;
+    let preferred = '';
+    if (kind === 'blush' && cast.blush_video && this.hasAsset(cast.blush_video)) preferred = cast.blush_video;
+    else if (kind === 'chuckle' && cast.chuckle_video && this.hasAsset(cast.chuckle_video)) preferred = cast.chuckle_video;
+
+    let pool = [];
+    if (preferred) {
+      pool = [preferred];
+    } else {
+      pool = (cast.reaction_videos || []).filter((p) => this.hasAsset(p));
+      if (pool.length === 0 && cast.smile_video && this.hasAsset(cast.smile_video)) pool = [cast.smile_video];
+    }
+    if (pool.length === 0) return;
+
+    const nonRepeat = pool.filter((c) => c !== this.smileState.last);
+    const choices = nonRepeat.length > 0 ? nonRepeat : pool;
+    const picked = choices[Math.floor(Math.random() * choices.length)].replace(/^\.?\/+/, '');
+
+    const rv = document.getElementById('video_react');
+    if (!rv) return;
+    const face = cast.face_bounds || [0.22, 0, 0.6, 0.44];
+    const now = performance.now() / 1000;
+    const rSerial = ++this.smileState.serial;
+
+    rv.pause();
+    rv.style.opacity = '0';
+    rv.loop = false;
+    rv.currentTime = 0;
+
+    this.smileState = {
+      pending: true,
+      active: false,
+      ending: false,
+      started: now,
+      fadeIn: now,
+      fadeOut: 0,
+      last: picked,
+      lastCheckTime: -1,
+      stuckFrames: 0,
+      serial: rSerial,
+    };
+
     const stage = document.getElementById('char_stage');
     stage.classList.remove('hidden');
+    this.ensureVideoTicker();
+
+    (async () => {
+      // Force reload/rewind if playing same reaction clip file again
+      if (rv.getAttribute('data-clean-key') === picked) {
+        rv.currentTime = 0;
+        this.frameVideoToFace(rv, face, picked);
+        const ok = await this.safePlayVideo(rv, this.audio.enabled, (cast.reaction_volume ?? 0.7) * 0.65);
+        if (this.smileState.serial !== rSerial) return;
+        if (!ok) this.stopReactionVideo();
+      } else {
+        const ok = await this._attachAndPlayVideo(rv, picked, face, this.audio.enabled, (cast.reaction_volume ?? 0.7) * 0.65);
+        if (this.smileState.serial !== rSerial) return;
+        if (!ok) this.stopReactionVideo();
+      }
+    })();
+  }
+
+  _stopSlot(slot) {
+    const v = document.getElementById(`video_${slot}`);
+    if (v) {
+      v._keepPlaying = false;
+      v.onended = null;
+      v.pause();
+      v.style.opacity = '0';
+    }
+    this.scenes[slot] = this._emptySlotState();
+  }
+
+  _endSlot(slot, replacedBy) {
+    const s = this.scenes[slot];
+    if (s.active) {
+      // "a" draws under "b": when "b" takes over, "a" holds 100% opaque until "b" covers it (zero background bleed!)
+      s.ending = true;
+      s.fadeOut = performance.now() / 1000;
+      s.hold = replacedBy === 'b';
+    } else {
+      this._stopSlot(slot);
+    }
+  }
+
+  /**
+   * 1:1 port of `play_scene` (game.luau:847–877):
+   * Alternates between slots `a` (under) and `b` (over), supporting `[intro -> followup -> loop]` chains.
+   */
+  playSceneChain({ loop, intro = '', followup = '', isTake = false, volume = 0.55, faceBounds = null, onIntroDone = null }, resume = false) {
+    const cleanLoop = (loop || '').replace(/^\.?\/+/, '');
+    if (!cleanLoop || !this.hasAsset(cleanLoop)) return;
+
+    const cleanIntro = !resume && intro && this.hasAsset(intro) ? intro.replace(/^\.?\/+/, '') : '';
+    const cleanFollow = !resume && followup && this.hasAsset(followup) ? followup.replace(/^\.?\/+/, '') : '';
+
+    const nextSlot = this.sceneSlot === 'a' ? 'b' : 'a';
+    const v = document.getElementById(`video_${nextSlot}`);
+    if (!v) return;
+
+    if (this.sceneSlot) this._endSlot(this.sceneSlot, nextSlot);
+
+    const queue = [];
+    let firstClip = cleanLoop;
+    if (cleanIntro) {
+      firstClip = cleanIntro;
+      if (cleanFollow) queue.push({ rel: cleanFollow, isLoop: false });
+      queue.push({ rel: cleanLoop, isLoop: true });
+      this._introMode = { slot: nextSlot, loop: cleanLoop, isTake, started: performance.now() / 1000, onIntroDone };
+    } else {
+      this._introMode = null;
+    }
+
+    const now = performance.now() / 1000;
+    const slotSerial = (this.scenes[nextSlot]?.serial || 0) + 1;
+    // When "a" (under) replaces active "b" (over), "a" snaps to opacity=1 underneath while "b" fades 1->0 over 0.3s
+    const fadeDur = nextSlot === 'a' && this.scenes.b.active ? 0 : 0.3;
+
+    this.scenes[nextSlot] = {
+      pending: true,
+      active: false,
+      ending: false,
+      hold: false,
+      started: now,
+      fadeIn: now,
+      fadeOut: 0,
+      fadeDur,
+      volume,
+      currentRel: firstClip,
+      loopRel: cleanLoop,
+      queue,
+      faceBounds,
+      serial: slotSerial,
+    };
+    this.sceneSlot = nextSlot;
+    this._syncSceneFocusClass();
+
+    v.pause();
+    v.style.opacity = '0';
+    v.loop = queue.length === 0;
+
+    const advanceChain = () => {
+      const curS = this.scenes[nextSlot];
+      if (!curS || curS.serial !== slotSerial || this.sceneSlot !== nextSlot) return;
+      if (curS.queue.length === 0) return;
+      const nxt = curS.queue.shift();
+      curS.currentRel = nxt.rel;
+      v.loop = Boolean(nxt.isLoop);
+      if (v.loop) v.onended = null;
+      this.markVideoSeen(this.state?.visit_character, nxt.rel);
+      this._attachAndPlayVideo(v, nxt.rel, faceBounds, this.audio.enabled, volume);
+      if (curS.queue.length === 0 && this._introMode && this._introMode.slot === nextSlot) {
+        const im = this._introMode;
+        this._introMode = null;
+        this._syncSceneFocusClass();
+        if (im.onIntroDone) im.onIntroDone();
+        if (im.isTake) this.applyStateVideo(false);
+      }
+    };
+    v.onended = queue.length > 0 ? advanceChain : null;
+
+    this.ensureVideoTicker();
+    (async () => {
+      const ok = await this._attachAndPlayVideo(v, firstClip, faceBounds, this.audio.enabled, volume);
+      if (this.scenes[nextSlot]?.serial !== slotSerial) return;
+      if (!ok) {
+        // Fallback directly to loop if intro failed, or hide slot gracefully
+        if (queue.length > 0) advanceChain();
+      }
+    })();
+  }
+
+  _tickVideoDirector(clock, dt) {
+    const castId = this.state?.visit_character;
+    const cast = this.master?.Characters?.[castId];
+    const soundGain = this.audio.enabled ? 1 : 0;
+
+    if (this._restroomAway) {
+      for (const id of ['video_idle', 'video_a', 'video_b', 'video_react']) {
+        const v = document.getElementById(id);
+        if (v && !v.paused) v.pause();
+      }
+      return;
+    }
+
+    // 1. Update scene slots a & b (exact game.luau:4842–4879 logic)
+    let covered = false;
+    let topOpacity = 0;
+
+    for (const slot of ['a', 'b']) {
+      const v = document.getElementById(`video_${slot}`);
+      const s = this.scenes[slot];
+      if (!v || !s) continue;
+
+      if (s.pending && !v.paused && v.readyState >= 2 && (v.currentTime > 0.02 || clock - s.started > 0.22)) {
+        s.pending = false;
+        s.active = true;
+        s.fadeIn = clock;
+        this.markVideoSeen(castId, s.currentRel);
+      }
+
+      if (!s.active) {
+        v.volume = 0;
+        continue;
+      }
+
+      const otherSlot = slot === 'a' ? 'b' : 'a';
+      const otherS = this.scenes[otherSlot];
+      const otherV = document.getElementById(`video_${otherSlot}`);
+      const otherOp = otherV ? parseFloat(otherV.style.opacity || '0') : 0;
+
+      let audioLevel = parseFloat(v.style.opacity || '0');
+
+      if (s.ending && s.hold) {
+        // Hold opaque under incoming slot "b" so idle/background never bleeds through!
+        v.style.opacity = '1';
+        audioLevel = clamp(1 - otherOp, 0, 1);
+        if (otherS.active && !otherS.ending && otherOp >= 0.995) {
+          this._stopSlot(slot);
+          audioLevel = 0;
+        } else if (!otherS.active && !otherS.pending) {
+          s.hold = false;
+          s.fadeOut = clock;
+        }
+      } else if (s.ending) {
+        const op = clamp(1 - (clock - s.fadeOut) / 0.3, 0, 1);
+        v.style.opacity = op.toFixed(3);
+        audioLevel = op;
+        if (op <= 0.001) {
+          this._stopSlot(slot);
+          audioLevel = 0;
+        }
+      } else {
+        const op = s.fadeDur <= 0 ? 1 : clamp((clock - s.fadeIn) / s.fadeDur, 0, 1);
+        v.style.opacity = op.toFixed(3);
+        audioLevel = op;
+        if (op >= 0.995) covered = true;
+      }
+
+      if (s.active) {
+        if (!v.muted) v.volume = clamp((s.volume || 0.55) * 0.65 * audioLevel * soundGain, 0, 1);
+        const curOp = parseFloat(v.style.opacity || '0');
+        if (curOp > topOpacity) topOpacity = curOp;
+      }
+    }
+
+    // 2. Update Layer 0 idle_video floor (rests/pauses automatically when covered === true to save mobile GPU!)
+    const idleV = document.getElementById('video_idle');
+    if (idleV && this.idleFloorPath) {
+      if (this.idleFloorPending && !idleV.paused && idleV.readyState >= 2 && idleV.currentTime > 0.02) {
+        this.idleFloorPending = false;
+        idleV.style.opacity = '1';
+      }
+      if (covered) {
+        if (!idleV.paused) idleV.pause();
+      } else if (this.screen === 'lounge' && idleV.paused && idleV.getAttribute('src')) {
+        this.safePlayVideo(idleV, this.audio.enabled, (cast?.idle_volume ?? 0.55) * 0.65);
+      }
+      if (!idleV.muted) {
+        idleV.volume = clamp((cast?.idle_volume ?? 0.55) * 0.65 * (1 - topOpacity) * soundGain, 0, 1);
+      }
+    }
+
+    // 3. Update first_loop immersive showcase hold (game.luau:934–950)
+    if (this._firstLoopHold) {
+      const h = this._firstLoopHold;
+      const v = document.getElementById(`video_${h.slot}`);
+      if (!v || this.screen !== 'lounge' || this.sceneSlot !== h.slot) {
+        this._firstLoopHold = null;
+        this._syncSceneFocusClass();
+      } else if (!this._introMode && !v.paused && dt > 0) {
+        h.elapsed += dt;
+        const pos = v.currentTime || 0;
+        const len = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 8;
+        const wrapped = (h.lastPos > 0.5 && pos < h.lastPos - 0.5) || pos >= len - 0.06 || h.elapsed > len + 1.0;
+        h.lastPos = pos;
+        if (wrapped) {
+          this._firstLoopHold = null;
+          this._syncSceneFocusClass();
+        }
+      }
+    }
+
+    // 4. Update Layer 3 smile_video reaction (0.16s fade-in, -0.35s early pre-end 0.26s dissolve-out!)
+    const rv = document.getElementById('video_react');
+    const sm = this.smileState;
+    if (rv && (sm.pending || sm.active)) {
+      if (sm.pending) {
+        if (!rv.paused && rv.readyState >= 2 && (rv.currentTime > 0.02 || clock - sm.started > 0.22)) {
+          sm.pending = false;
+          sm.active = true;
+          sm.fadeIn = clock;
+        } else if (clock - sm.started > 1.3) {
+          // Never reveal a stuck unplayable reaction clip
+          this.stopReactionVideo();
+        }
+      }
+      if (sm.active) {
+        if (!sm.ending) {
+          const dur = Number.isFinite(rv.duration) && rv.duration > 0 ? rv.duration : 0;
+          const nearEnd = dur > 0.45 && rv.currentTime >= dur - 0.35;
+          // Frame-freeze watchdog while active
+          let frozen = false;
+          if (Math.abs(rv.currentTime - (sm.lastCheckTime ?? -1)) < 0.002) {
+            sm.stuckFrames = (sm.stuckFrames || 0) + 1;
+            if (sm.stuckFrames > 24) frozen = true;
+          } else {
+            sm.stuckFrames = 0;
+            sm.lastCheckTime = rv.currentTime;
+          }
+          if (rv.paused || rv.ended || nearEnd || frozen) {
+            sm.ending = true;
+            sm.fadeOut = clock;
+          }
+        }
+        const op = sm.ending
+          ? clamp(1 - (clock - sm.fadeOut) / 0.26, 0, 1)
+          : clamp((clock - sm.fadeIn) / 0.16, 0, 1);
+        rv.style.opacity = op.toFixed(3);
+        if (!rv.muted) {
+          rv.volume = clamp((cast?.reaction_volume ?? 0.7) * 0.65 * op * soundGain, 0, 1);
+        }
+        if (sm.ending && op <= 0.001) {
+          this.stopReactionVideo();
+        }
+      }
+    }
+  }
+
+  /**
+   * 1:1 port of `state_visual` + `apply_state_video` (game.luau:975–993)
+   */
+  getStateVisual(castId, stateId) {
+    const cast = this.master?.Characters?.[castId];
+    const stObj = this.master?.States?.[stateId] || this.master?.States?.idle || { id: 'idle', kind: 'clothed' };
+    const cs = this.master?.CastStates?.[`${castId}_${stObj.id}`] || {};
+    const record = Rules.character(this.state, castId);
+    const level = Math.max(Rules.arousal_stage(record), stObj.level_floor || 0);
+    const useAroused = stObj.id === 'idle' && level >= 2 && cs.aroused_video && this.hasAsset(cs.aroused_video);
+    const video = useAroused ? cs.aroused_video : cs.video || cast?.idle_video || '';
+    return { stObj, cs, level, video };
+  }
+
+  applyStateVideo(resume = false, intro = '', followup = '', onIntroDone = null) {
+    if (!this.state?.visit_active || this._restroomAway || this._deferredUndress) return;
+    const castId = this.state.visit_character;
+    const stateId = this.state.visit_state_id || 'idle';
+    this.showCharacterStage(castId, stateId, null, { resume, intro, followup, onIntroDone });
+  }
+
+  playTakeVideo(takePath, beforeState) {
+    if (!this.state?.visit_active || this._restroomAway || !takePath || !this.hasAsset(takePath)) return;
+    const castId = this.state.visit_character;
+    const cast = this.master.Characters[castId];
+    const cs = this.master.CastStates[`${castId}_${beforeState.id}`] || {};
+    const loopVid = (cs.video && this.hasAsset(cs.video) ? cs.video : cast?.idle_video) || '';
+    if (!loopVid || !this.hasAsset(loopVid)) return;
+    this.sceneVideoNow = loopVid.replace(/^\.?\/+/, '');
+    this.dismissSmile();
+    this.playSceneChain({
+      loop: loopVid,
+      intro: takePath,
+      isTake: true,
+      volume: cs.video_volume ?? cast?.idle_volume ?? 0.65,
+      faceBounds: cs.face_bounds || cast?.face_bounds || [0.22, 0, 0.6, 0.44],
+    });
+  }
+
+  setRestroomAway(away) {
+    this._restroomAway = Boolean(away);
+    const stage = document.getElementById('char_stage');
+    if (!stage) return;
+    if (this._restroomAway) {
+      // Pause videos in place without unloading src (game.luau:4881)
+      stage.classList.add('restroom-away');
+      for (const id of ['video_idle', 'video_a', 'video_b', 'video_react']) {
+        const v = document.getElementById(id);
+        if (v && !v.paused) v.pause();
+      }
+    } else {
+      stage.classList.remove('restroom-away');
+      const activeV = this.sceneSlot ? document.getElementById(`video_${this.sceneSlot}`) : null;
+      if (activeV && activeV.getAttribute('src') && activeV.paused) {
+        const s = this.scenes[this.sceneSlot];
+        this.safePlayVideo(activeV, this.audio.enabled, (s?.volume ?? 0.55) * 0.65);
+      }
+      this.ensureVideoTicker();
+    }
+  }
+
+  showCharacterStage(castId, stateId = 'idle', explicitVideo = null, opts = {}) {
+    const stage = document.getElementById('char_stage');
+    stage.classList.remove('hidden');
+    stage.classList.remove('restroom-away');
+    this._restroomAway = false;
+
     const cast = this.master.Characters[castId];
     if (!cast) return;
 
-    const record = Rules.character(this.state, castId);
-    const stObj = this.master.States[stateId] || this.master.States.idle;
-    const cs = this.master.CastStates[`${castId}_${stateId}`] || {};
-    const aroused = Rules.arousal_stage(record) >= 2 && cs.aroused_video;
-    const relVideo = explicitVideo || (aroused ? cs.aroused_video : cs.video) || cast.idle_video;
+    const { stObj, cs, level, video } = this.getStateVisual(castId, stateId);
+    const relVideo = explicitVideo || video;
 
     // Arousal pink aura intensity
     const aura = document.getElementById('arousal_aura_overlay');
-    const lv = Deck.level(record, stObj);
-    aura.style.opacity = (lv * 0.22).toFixed(2);
+    aura.style.opacity = (Deck.level(Rules.character(this.state, castId), stObj) * 0.22).toFixed(2);
 
     const fbEl = document.getElementById('char_fallback');
-    const vidA = document.getElementById('video_a');
-    const vidB = document.getElementById('video_b');
 
     if (relVideo && this.hasAsset(relVideo)) {
       fbEl.classList.add('hidden');
-      const cleanKey = relVideo.replace(/^\.?\/+/, '');
-      const srcUrl = this.resolveVideoSrc(cleanKey);
-      const face = cs.face_bounds || cast.face_bounds || [0.22, 0, 0.6, 0.44];
-      this._activeFaceBounds = face;
-      this._activeVideoRel = relVideo;
+      this.prepareIdleFloor(castId);
 
-      if (this.currentVideoUrl === cleanKey) {
-        const curV = document.getElementById(`video_${this.activeVideoSlot}`);
-        this.frameVideoToFace(curV, face, relVideo);
-        curV.classList.add('active');
-        if (curV.paused) {
-          const vol = clamp((cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65, 0, 1);
-          this.safePlayVideo(curV, this.audio.enabled, vol);
+      const cleanKey = relVideo.replace(/^\.?\/+/, '');
+      const face = cs.face_bounds || cast.face_bounds || [0.22, 0, 0.6, 0.44];
+      const hasIntro = !opts.resume && opts.intro && this.hasAsset(opts.intro);
+
+      if (this.sceneVideoNow === cleanKey && !hasIntro && this.sceneSlot && this.scenes[this.sceneSlot]?.active) {
+        const curV = document.getElementById(`video_${this.sceneSlot}`);
+        if (curV) {
+          this.frameVideoToFace(curV, face, cleanKey);
+          if (curV.paused) {
+            this.safePlayVideo(curV, this.audio.enabled, (cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65);
+          }
         }
+        this.ensureVideoTicker();
         return;
       }
 
-      // Always clear any lingering reaction overlay before switching base video so layers never double-stack
-      this.stopReactionVideo();
-      this.currentVideoUrl = cleanKey;
-      const serial = ++this._videoSerial;
-      const prevSlot = this.activeVideoSlot;
-      const nextSlot = prevSlot === 'a' ? 'b' : 'a';
-      const nextV = document.getElementById(`video_${nextSlot}`);
-      const prevV = document.getElementById(`video_${prevSlot}`);
-      const vol = clamp((cs.video_volume ?? cast.idle_volume ?? 0.55) * 0.65, 0, 1);
-
-      nextV.classList.remove('active');
-      nextV.style.zIndex = '2';
-      prevV.style.zIndex = '1';
-      this.frameVideoToFace(nextV, face, relVideo);
-      nextV.src = srcUrl;
-      nextV.load();
-
-      (async () => {
-        const ready = await this.waitVideoReady(nextV, 2500);
-        if (this._videoSerial !== serial) return;
-        this.frameVideoToFace(nextV, face, relVideo);
-        this.detectFaceAnchorLive(nextV, relVideo);
-        const playing = ready && (await this.safePlayVideo(nextV, this.audio.enabled, vol));
-        if (this._videoSerial !== serial) {
-          nextV.pause();
-          return;
-        }
-        if (!playing) {
-          // Never reveal a frozen upper video frame if playback failed
-          nextV.classList.remove('active');
-          this.currentVideoUrl = '';
-          return;
-        }
-        this.activeVideoSlot = nextSlot;
-        nextV.classList.add('active');
-        prevV.classList.remove('active');
-        setTimeout(() => {
-          if (this._videoSerial === serial && this.activeVideoSlot === nextSlot) {
-            prevV.pause();
-            if (prevV.getAttribute('src')) {
-              prevV.removeAttribute('src');
-              prevV.load();
-            }
-          }
-        }, 380);
-      })();
+      this.sceneVideoNow = cleanKey;
+      this.dismissSmile();
+      this.playSceneChain(
+        {
+          loop: cleanKey,
+          intro: opts.intro || '',
+          followup: opts.followup || '',
+          volume: cs.video_volume ?? cast.idle_volume ?? 0.55,
+          faceBounds: face,
+          onIntroDone: opts.onIntroDone || null,
+        },
+        Boolean(opts.resume)
+      );
     } else {
       // Boutique Portrait Card Stage for non-trial casts / excluded H-poses
-      this._videoSerial += 1;
       this.stopReactionVideo();
-      this.currentVideoUrl = '';
-      this._activeFaceBounds = null;
-      this._activeVideoRel = '';
-      for (const v of [vidA, vidB]) {
-        v.classList.remove('active');
-        v.pause();
-        if (v.getAttribute('src')) {
-          v.removeAttribute('src');
-          v.load();
-        }
+      this._stopSlot('a');
+      this._stopSlot('b');
+      this.sceneSlot = '';
+      this.sceneVideoNow = '';
+      const idleV = document.getElementById('video_idle');
+      if (idleV) {
+        idleV.pause();
+        idleV.style.opacity = '0';
       }
       const [c1, c2, crest] = CAFE_THEMES[cast.shop_id] || CAFE_THEMES.milky;
       const hasPort = this.hasAsset(cast.portrait);
       const shopName = this.master.Shops[cast.shop_id]?.name || '';
+      const lv = Deck.level(Rules.character(this.state, castId), stObj);
       fbEl.classList.remove('hidden');
       fbEl.innerHTML = `
         <div class="boutique-card">
@@ -884,78 +1410,30 @@ class ConcafeMobileApp {
     }
   }
 
-  playReactionVideo(castId, kind = 'smile') {
-    const cast = this.master.Characters[castId];
-    if (!cast) return;
-    const rel = kind === 'blush' ? cast.blush_video : kind === 'chuckle' ? cast.chuckle_video : cast.smile_video;
-    if (!rel || !this.hasAsset(rel)) return;
-
-    this.stopReactionVideo();
-    const rSerial = this._reactSerial;
-    const rv = document.getElementById('video_react');
-    const face = cast.face_bounds || [0.22, 0, 0.6, 0.44];
-    this._reactFaceBounds = face;
-    this._reactVideoRel = rel;
-    rv.style.zIndex = '3';
-    this.frameVideoToFace(rv, face, rel);
-    rv.src = this.resolveVideoSrc(rel);
-    rv.load();
-
-    (async () => {
-      const ready = await this.waitVideoReady(rv, 1800);
-      if (this._reactSerial !== rSerial || !ready) return;
-      this.frameVideoToFace(rv, face, rel);
-      this.detectFaceAnchorLive(rv, rel);
-      const playing = await this.safePlayVideo(rv, this.audio.enabled, 0.5);
-      if (this._reactSerial !== rSerial || !playing || rv.paused) {
-        this.stopReactionVideo();
-        return;
-      }
-
-      // Only reveal reaction layer AFTER confirming it is actively playing
-      rv.classList.add('active');
-      const cleanUp = () => {
-        if (this._reactSerial === rSerial) this.stopReactionVideo();
-      };
-      rv.onended = cleanUp;
-      rv.onerror = cleanUp;
-      rv.onstalled = cleanUp;
-
-      const durMs = clamp(((Number.isFinite(rv.duration) && rv.duration > 0 ? rv.duration : 3.2) * 1000) + 250, 1200, 6500);
-      this._reactTimer = setTimeout(cleanUp, durMs);
-
-      // Watchdog: if mobile browser pauses/freezes reaction mid-clip, immediately dismiss it so it never freezes over base video
-      let lastTime = rv.currentTime;
-      let stuckTicks = 0;
-      this._reactWatchInterval = setInterval(() => {
-        if (this._reactSerial !== rSerial) return;
-        if (rv.paused || rv.ended) {
-          cleanUp();
-          return;
-        }
-        if (Math.abs(rv.currentTime - lastTime) < 0.01) {
-          stuckTicks += 1;
-          if (stuckTicks >= 3) cleanUp();
-        } else {
-          stuckTicks = 0;
-          lastTime = rv.currentTime;
-        }
-      }, 280);
-    })();
-  }
-
   hideCharacterStage() {
-    this._videoSerial += 1;
+    this._introMode = null;
+    this._firstLoopHold = null;
+    this._deferredUndress = null;
+    this._restroomAway = false;
+    this._syncSceneFocusClass();
     this.stopReactionVideo();
-    this.currentVideoUrl = '';
+    this._stopSlot('a');
+    this._stopSlot('b');
+    this.sceneSlot = '';
+    this.sceneVideoNow = '';
+    this.idleFloorPath = '';
     const stage = document.getElementById('char_stage');
     stage.classList.add('hidden');
-    for (const id of ['video_a', 'video_b']) {
+    stage.classList.remove('restroom-away');
+    for (const id of ['video_idle', 'video_a', 'video_b', 'video_react']) {
       const v = document.getElementById(id);
-      v.classList.remove('active');
+      if (!v) continue;
+      v._keepPlaying = false;
       v.pause();
+      v.style.opacity = '0';
       if (v.getAttribute('src')) {
         v.removeAttribute('src');
+        v.removeAttribute('data-clean-key');
         v.load();
       }
     }
@@ -1495,7 +1973,17 @@ class ConcafeMobileApp {
     if (curState.mute_music) this.audio.stopBgm();
     else this.audio.playBgm(shop.music || 'assets/audio/lounge.flac');
 
+    if (isFreshEntry) {
+      this._farewellStarted = false;
+      this._postHShowing = false;
+      this._deferredUndress = null;
+      this._firstLoopHold = null;
+      this._introMode = null;
+    }
+
     this.showScreen('lounge');
+    // On resume (!isFreshEntry), pass resume=true so any intro_video is skipped straight to loop (game.luau:2218)
+    this.applyStateVideo(!isFreshEntry);
     this.renderLounge();
 
     if (isFreshEntry) {
@@ -1522,19 +2010,23 @@ class ConcafeMobileApp {
     const stObj = Deck.state(s, m);
     const lv = Deck.level(record, stObj);
 
-    // Restroom background check
+    // Restroom background check: pause videos in place instead of unloading src (game.luau:4881)
     const rPhase = Restroom.phase(s);
     if (rPhase && rPhase !== 'returning') {
-      this.hideCharacterStage();
+      this.setRestroomAway(true);
       this.setBackground(
         Restroom.forgotten(s) && rPhase !== 'caught'
           ? 'assets/phone/clara-phone-on-table.jpg'
           : 'assets/phone/clara-empty-seat.jpg'
       );
     } else {
+      this.setRestroomAway(false);
       const shop = m.Shops[s.visit_shop] || m.Shops.milky;
       this.setBackground(shop.reception_background || 'assets/backgrounds/reception.jpg');
-      this.showCharacterStage(cast.id, stObj.id);
+      // Auto-warm idle picture to aroused_video (or back) unless post_h_video or deferred undress is showing (game.luau:4771)
+      if (!this._postHShowing && !this._deferredUndress && !this._introMode) {
+        this.applyStateVideo(false);
+      }
       if (stObj.mute_music) this.audio.stopBgm();
       else this.audio.playBgm(shop.music || 'assets/audio/lounge.flac');
     }
@@ -1620,6 +2112,10 @@ class ConcafeMobileApp {
     const cards = Deck.hand_cards(s, m);
     if (!cards || cards.length === 0) {
       if (s.visit_closing || s.turns <= 0) {
+        // 1:1 port of game.luau:4779–4815 closing farewell & after_h_video moment before checkout button!
+        if (!this._farewellStarted && (s.pending_her_turn_id || '') === '' && !Restroom.phase(s)) {
+          if (this._triggerClosingFarewell()) return;
+        }
         handEl.innerHTML = `
           <button id="btn_finish_visit" class="primary-cta-btn" style="justify-content:center">
             <div class="cta-text" style="text-align:center">
@@ -1704,9 +2200,180 @@ class ConcafeMobileApp {
     });
   }
 
+  _triggerClosingFarewell() {
+    const s = this.state;
+    const m = this.master;
+    const castId = s.visit_character;
+    const cast = m.Characters[castId];
+    const record = Rules.character(s, castId);
+    this._farewellStarted = true;
+    s.visit_closing = true;
+
+    const afterH = Deck.after_h_moment(s);
+    if (afterH) {
+      this._postHShowing = true;
+      const nudeCs = m.CastStates[`${castId}_nude_idle`] || {};
+      let vid = nudeCs.video || '';
+      if (afterH !== 'after_h_no_ejaculation' && cast?.after_h_video && this.hasAsset(cast.after_h_video)) {
+        vid = cast.after_h_video;
+      }
+      if (vid && this.hasAsset(vid)) {
+        this.sceneVideoNow = vid.replace(/^\.?\/+/, '');
+        this.dismissSmile();
+        this.playSceneChain({
+          loop: vid,
+          volume: nudeCs.video_volume ?? 0.85,
+          faceBounds: nudeCs.face_bounds || cast?.face_bounds || [0.22, 0, 0.6, 0.44],
+        });
+      }
+      const steps = Rules.moment_steps(s, m, afterH);
+      const fallback =
+        afterH === 'after_h_inside'
+          ? this.t('……居然射在里面了……先让我这样靠一会儿吧♡', '……中に出してくれたんですね。少し、このままでいさせてください♡')
+          : this.t('……稍微让我这样休息一下吧。', '……少し、このまま休ませてください。');
+      this.save();
+      this.playDialogueSteps(steps.length > 0 ? steps : [{ speaker: 'her', text: fallback }], () => this.renderHandCards());
+      return true;
+    }
+
+    if (Rules.has_flag(record, 'epilogue_due')) {
+      this.completeVisit(true);
+      return true;
+    }
+
+    if (!Rules.flag(s, 'visit:farewell_said')) {
+      const ids = s.turns <= 0 ? ['farewell_timeout', 'farewell'] : ['farewell'];
+      const steps = Rules.first_moment_steps(s, m, ids);
+      const fallback = this.t('今天谢谢你来看我，下次也要再来找我哦♪', '今日はありがとう。また、会いに来てね。');
+      this.save();
+      this.playDialogueSteps(steps.length > 0 ? steps : [{ speaker: 'her', text: fallback }], () => this.renderHandCards());
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 1:1 port of `card_feedback` (game.luau:1017–1057):
+   * Orchestrates masturbate climax takes, card `take` one-shot videos, male finish `[climax -> followup -> loop]` chains,
+   * clothed-to-nude `before_undress` deferred `intro_video`, `first_loop` immersive showcase, and `idle` smile/dismiss!
+   */
+  _applyCardVideoFeedback(res, beforeState) {
+    const s = this.state;
+    const m = this.master;
+    const castId = s.visit_character;
+
+    // 1. Masturbate orgasm take (climax_alt_video on squirt, else climax_video)
+    if (res.orgasm && res.orgasm.state === 'masturbate' && !res.state) {
+      const beforeCs = m.CastStates[`${castId}_${beforeState.id}`] || {};
+      const take =
+        res.orgasm.squirt && beforeCs.climax_alt_video && this.hasAsset(beforeCs.climax_alt_video)
+          ? beforeCs.climax_alt_video
+          : beforeCs.climax_video || '';
+      if (take && this.hasAsset(take)) {
+        this.sceneVideoNow = '';
+        this.applyStateVideo(false, take);
+        return { deferredSteps: null };
+      }
+    }
+
+    // 2. Card's own one-action video (`res.take`)
+    if (res.take && this.hasAsset(res.take)) {
+      this.playTakeVideo(res.take, beforeState);
+      return { deferredSteps: null };
+    }
+
+    // 3. State transition (`res.state`)
+    if (res.state) {
+      const st = res.state;
+      let intro = '';
+      let followup = '';
+      if (res.finish) {
+        const wasCs = m.CastStates[`${castId}_${beforeState.id}`] || {};
+        intro =
+          res.finish.kind === 'face' && wasCs.climax_alt_video && this.hasAsset(wasCs.climax_alt_video)
+            ? wasCs.climax_alt_video
+            : wasCs.climax_video || '';
+        if (intro && intro === wasCs.climax_video) {
+          followup = wasCs.climax_followup_video || '';
+        }
+      } else if (beforeState.kind === 'clothed' && st.kind !== 'clothed') {
+        const targetCs = m.CastStates[`${castId}_${st.id}`] || {};
+        intro = targetCs.intro_video || '';
+        // Deferred undress (game.luau:1040): speak her `before_undress` lines while still dressed, then play undress clip!
+        if (intro && this.hasAsset(intro) && res.steps && res.steps.length > 0) {
+          let afterIdx = 0;
+          for (const step of res.steps) {
+            if (step.before_undress) afterIdx += 1;
+            else break;
+          }
+          const splitAt = Math.max(afterIdx, 1);
+          const preSteps = res.steps.slice(0, splitAt);
+          const postSteps = res.steps.slice(splitAt);
+          this._deferredUndress = { intro, postSteps };
+          return { deferredSteps: preSteps };
+        }
+      }
+      const videoBefore = this.sceneVideoNow;
+      this.applyStateVideo(false, intro, followup);
+      // First pass of a new `move` loop: step aside outer UI chrome for immersive first loop (game.luau:2843)
+      const firstLoop =
+        res.success &&
+        res.card &&
+        res.card.kind === 'move' &&
+        res.state.id !== beforeState.id &&
+        !res.climax &&
+        this.sceneVideoNow !== videoBefore;
+      if (firstLoop && this.sceneSlot) {
+        this._firstLoopHold = { slot: this.sceneSlot, lastPos: 0, elapsed: 0 };
+        this._syncSceneFocusClass();
+      }
+      return { deferredSteps: null };
+    }
+
+    // 4. Staying in `idle`: play smile/chuckle/blush on success, or immediately `dismissSmile()` on failure!
+    if (Deck.state(s, m).id === 'idle') {
+      if (res.success) {
+        this.playReaction(res.appeal || res.gain || 0, res.lewd === true);
+      } else {
+        this.dismissSmile();
+      }
+    } else {
+      this.applyStateVideo(false);
+    }
+    return { deferredSteps: null };
+  }
+
+  /**
+   * 1:1 port of `replace_feedback` (game.luau:952–970):
+   * Triggers reaction smile/blush/chuckle on successful Orders, Gifts, and Chekis while in `idle`!
+   */
+  _applyActionVideoFeedback(res) {
+    const s = this.state;
+    const m = this.master;
+    const actVideo = res.success && res.action ? res.action.video : '';
+    if (actVideo && this.hasAsset(actVideo)) {
+      this.dismissSmile();
+      const cast = m.Characters[s.visit_character];
+      this.playSceneChain({
+        loop: actVideo,
+        volume: res.action.video_volume ?? 0.7,
+        faceBounds: res.action.face_bounds || cast?.face_bounds || [0.22, 0, 0.6, 0.44],
+      });
+    } else if (Deck.state(s, m).id === 'idle') {
+      if (res.success) {
+        const appeal = res.appeal || res.gain || 0;
+        const lewd = (res.heat_gain || 0) > 0 || (res.muramura_gain || 0) > 0 || res.cheki_h === true;
+        this.playReaction(appeal, lewd);
+      } else {
+        this.dismissSmile();
+      }
+    }
+  }
+
   onPlayCard(cardId) {
     const s = this.state;
     const m = this.master;
+    const beforeState = Deck.state(s, m);
     const res = Deck.play(s, m, cardId);
     if (res.error) {
       this.toast(res.error);
@@ -1760,12 +2427,11 @@ class ConcafeMobileApp {
       this.audio.play(res.finish ? 'climax_finish' : 'climax_1', 0.45);
     } else if (res.success) {
       this.audio.play(res.lewd ? 'card_ero_success' : 'card_success', 0.36);
-      const record = Rules.character(s, s.visit_character);
-      const rKind = Rules.reaction_kind(m, record, res.appeal || 0, res.lewd, Math.random());
-      if (Deck.state(s, m).id === 'idle') this.playReactionVideo(s.visit_character, rKind);
     } else {
       this.audio.play('card_failure_soft', 0.32);
     }
+
+    const { deferredSteps } = this._applyCardVideoFeedback(res, beforeState);
 
     // Show outcome / climax / reveal banner
     if (res.orgasm) {
@@ -1799,6 +2465,11 @@ class ConcafeMobileApp {
     this.renderLounge();
 
     const afterSpeech = () => {
+      // Lift first-loop immersive hold as soon as her last bubble closes (whichever ends first, game.luau:930)
+      if (this._firstLoopHold) {
+        this._firstLoopHold = null;
+        this._syncSceneFocusClass();
+      }
       if (res.creampie) {
         this.completeVisit(true);
         return;
@@ -1810,7 +2481,19 @@ class ConcafeMobileApp {
       this.renderLounge();
     };
 
-    if (res.steps && res.steps.length > 0) {
+    if (deferredSteps && this._deferredUndress) {
+      const def = this._deferredUndress;
+      this.playDialogueSteps(deferredSteps, () => {
+        this._deferredUndress = null;
+        this.applyStateVideo(false, def.intro, '', () => {
+          if (def.postSteps && def.postSteps.length > 0) {
+            this.playDialogueSteps(def.postSteps, afterSpeech);
+          } else {
+            afterSpeech();
+          }
+        });
+      });
+    } else if (res.steps && res.steps.length > 0) {
       this.playDialogueSteps(res.steps, afterSpeech);
     } else {
       afterSpeech();
@@ -2048,6 +2731,7 @@ class ConcafeMobileApp {
     }
 
     this.audio.play(res.success ? 'card_success' : 'card_failure_soft', 0.38);
+    this._applyActionVideoFeedback(res);
     this.scanAchievements();
     this.save();
 
@@ -2701,12 +3385,74 @@ class ConcafeMobileApp {
     }
   }
 
-  openAlbumModal(tab = 'cheki') {
+  collectAlbumVideos(castId) {
+    const m = this.master;
+    const cast = m.Characters?.[castId];
+    if (!cast) return [];
+    const rows = [];
+    const seenPaths = new Set();
+    const pushVideo = (id, title, relPath, loop = true) => {
+      if (!relPath) return;
+      const clean = relPath.replace(/^\.?\/+/, '');
+      if (!clean.endsWith('.mp4') || !this.hasAsset(clean) || seenPaths.has(clean)) return;
+      seenPaths.add(clean);
+      rows.push({ id, title, path: clean, loop });
+    };
+
+    const csIdle = m.CastStates?.[`${castId}_idle`];
+    if (csIdle?.aroused_video) pushVideo('idle_aroused', this.t('心动待机 (脸红喘息)', 'ドキドキ待機'), csIdle.aroused_video, true);
+
+    for (const [key, cs] of Object.entries(m.CastStates || {})) {
+      if (cs.character_id !== castId || cs.state_id === 'idle') continue;
+      const st = m.States?.[cs.state_id];
+      const stName = st?.name || st?.label || cs.state_id;
+      if (cs.intro_video) pushVideo(`${key}_intro`, `${stName} · ${this.t('导入', '導入')}`, cs.intro_video, false);
+      if (cs.video) pushVideo(key, stName, cs.video, true);
+      if (cs.climax_video) pushVideo(`${key}_climax`, `${stName} · ${this.t('绝顶', '絶頂')}`, cs.climax_video, false);
+      if (cs.climax_alt_video) pushVideo(`${key}_climax_alt`, `${stName} · ${this.t('特殊绝顶', '別絶頂')}`, cs.climax_alt_video, false);
+    }
+    if (cast.after_h_video) pushVideo('after_h', this.t('事后温存余韵', '事後の余韻'), cast.after_h_video, true);
+    if (cast.epilogue_video) pushVideo('epilogue', this.t('幸福终章影像', '最後の動画'), cast.epilogue_video, true);
+    return rows;
+  }
+
+  openAlbumVideoReplay(castId, row) {
+    const overlay = document.getElementById('album_video_overlay');
+    const v = document.getElementById('album_replay_video');
+    const titleEl = document.getElementById('album_replay_title');
+    if (!overlay || !v || !row) return;
+    const cast = this.master.Characters[castId];
+    titleEl.textContent = `${cast ? cast.name : ''} · ${row.title}`;
+    overlay.classList.remove('hidden');
+    v.loop = row.loop !== false;
+    v.style.opacity = '1';
+    this._attachAndPlayVideo(v, row.path, cast?.face_bounds || [0.22, 0, 0.6, 0.44], this.audio.enabled, 0.85);
+  }
+
+  closeAlbumVideoReplay() {
+    const overlay = document.getElementById('album_video_overlay');
+    const v = document.getElementById('album_replay_video');
+    if (overlay) overlay.classList.add('hidden');
+    if (v) {
+      v._keepPlaying = false;
+      v.pause();
+      if (v.getAttribute('src')) {
+        v.removeAttribute('src');
+        v.removeAttribute('data-clean-key');
+        v.load();
+      }
+    }
+  }
+
+  async openAlbumModal(tab = 'cheki', videoCastId = '') {
     const s = this.state;
     const m = this.master;
     const chekis = s.photos || [];
     const lPhotos = s.line_photos || [];
+    const pickedCast = videoCastId || (s.visit_active ? s.visit_character : Rules.focus_cast(s, m)) || 'clara';
+    if (tab === 'video') await this.ensureCastLoaded(pickedCast);
 
+    let extraCastFilter = '';
     let gridHtml = '';
     if (tab === 'cheki') {
       gridHtml =
@@ -2724,7 +3470,7 @@ class ConcafeMobileApp {
                 `;
               })
               .join('');
-    } else {
+    } else if (tab === 'line') {
       gridHtml =
         lPhotos.length === 0
           ? `<p style="grid-column:1/-1;text-align:center;color:#cbb5bc;padding:28px">${this.t('还没有收到 LIME 照片，在 LIME 聊天或求自拍收集吧！', 'まだLIME写真がありません。チャットで集めよう！')}</p>`
@@ -2740,18 +3486,92 @@ class ConcafeMobileApp {
                 `;
               })
               .join('');
+    } else {
+      // Video Replay Album (1:1 port of album_videos.luau)
+      const videoCasts = Rules.cast_ids(m).filter((cid) => this.hasAsset(m.Characters[cid]?.idle_video));
+      const activeCid = videoCasts.includes(pickedCast) ? pickedCast : videoCasts[0] || 'clara';
+      await this.ensureCastLoaded(activeCid);
+      const record = Rules.character(s, activeCid);
+      const vRows = this.collectAlbumVideos(activeCid);
+      const unlockedCount = vRows.filter((r) => Rules.has_flag(record, 'album_video:' + r.path)).length;
+
+      extraCastFilter = `
+        <div class="filter-pills" style="margin-top:-2px">
+          ${videoCasts
+            .map(
+              (cid) =>
+                `<button class="filter-pill ${cid === activeCid ? 'active' : ''}" data-alb-vcast="${cid}">${m.Characters[cid].name}</button>`
+            )
+            .join('')}
+        </div>
+        <p style="font-size:11.5px;color:var(--gold);margin-bottom:8px">🎬 ${m.Characters[activeCid]?.name} ${this.t('已解锁动态影像', '解放済み動画')}: ${unlockedCount} / ${vRows.length}</p>
+      `;
+
+      gridHtml =
+        vRows.length === 0
+          ? `<p style="grid-column:1/-1;text-align:center;color:#cbb5bc;padding:24px">${this.t('暂无可回放视频资源', '再生可能な動画がありません')}</p>`
+          : vRows
+              .map((r, idx) => {
+                const unlocked = Rules.has_flag(record, 'album_video:' + r.path);
+                const cast = m.Characters[activeCid];
+                const hasPort = cast && this.hasAsset(cast.portrait);
+                return `
+                  <button class="photo-tile" data-play-alb-vid="${idx}" style="${unlocked ? 'border-color:rgba(255,190,214,0.55)' : 'opacity:0.48'}">
+                    ${
+                      unlocked && hasPort
+                        ? `<img src="./${cast.portrait}" style="filter:brightness(0.78)" alt="" />`
+                        : ''
+                    }
+                    <span style="position:absolute;font-size:26px">${unlocked ? '▶' : '🔒'}</span>
+                    <span class="photo-tile-cap">${unlocked ? r.title : '？？？'}</span>
+                  </button>
+                `;
+              })
+              .join('');
+
+      const html = `
+        <div class="filter-pills">
+          <button class="filter-pill" data-alb-tab="cheki">📸 ${this.t('拍立得', 'チェキ')} (${chekis.length})</button>
+          <button class="filter-pill" data-alb-tab="line">💌 LIME (${lPhotos.length})</button>
+          <button class="filter-pill active" data-alb-tab="video">🎬 ${this.t('动态回放', '動画')}</button>
+        </div>
+        ${extraCastFilter}
+        <div class="photo-grid">${gridHtml}</div>
+      `;
+      this.openCustomModal('MEMORY ALBUM', this.t('回忆相册', 'アルバム'), html, (body) => {
+        body.querySelectorAll('[data-alb-tab]').forEach((btn) => {
+          btn.onclick = () => this.openAlbumModal(btn.getAttribute('data-alb-tab'), activeCid);
+        });
+        body.querySelectorAll('[data-alb-vcast]').forEach((btn) => {
+          btn.onclick = () => this.openAlbumModal('video', btn.getAttribute('data-alb-vcast'));
+        });
+        body.querySelectorAll('[data-play-alb-vid]').forEach((btn) => {
+          btn.onclick = () => {
+            const row = vRows[Number(btn.getAttribute('data-play-alb-vid'))];
+            if (!row) return;
+            if (!Rules.has_flag(record, 'album_video:' + row.path)) {
+              this.toast(this.t('在店内达成对应互动后即可解锁回放！', 'お店で体験すると解放されます！'));
+              this.audio.play('ui_denied');
+              return;
+            }
+            this.openAlbumVideoReplay(activeCid, row);
+          };
+        });
+      });
+      return;
     }
 
     const html = `
       <div class="filter-pills">
         <button class="filter-pill ${tab === 'cheki' ? 'active' : ''}" data-alb-tab="cheki">📸 ${this.t('拍立得', 'チェキ')} (${chekis.length})</button>
         <button class="filter-pill ${tab === 'line' ? 'active' : ''}" data-alb-tab="line">💌 LIME (${lPhotos.length})</button>
+        <button class="filter-pill ${tab === 'video' ? 'active' : ''}" data-alb-tab="video">🎬 ${this.t('动态回放', '動画')}</button>
       </div>
       <div class="photo-grid">${gridHtml}</div>
     `;
     this.openCustomModal('MEMORY ALBUM', this.t('回忆相册', 'アルバム'), html, (body) => {
       body.querySelectorAll('[data-alb-tab]').forEach((btn) => {
-        btn.onclick = () => this.openAlbumModal(btn.getAttribute('data-alb-tab'));
+        btn.onclick = () => this.openAlbumModal(btn.getAttribute('data-alb-tab'), pickedCast);
       });
     });
   }
@@ -3145,6 +3965,20 @@ class ConcafeMobileApp {
       this.uiHidden = !this.uiHidden;
       document.getElementById('phone_shell').classList.toggle('ui-hidden', this.uiHidden);
     };
+    const skipBtn = document.getElementById('btn_intro_skip');
+    if (skipBtn) skipBtn.onclick = () => this.skipIntroOrHold();
+    const repClose = document.getElementById('btn_album_replay_close');
+    if (repClose) repClose.onclick = () => this.closeAlbumVideoReplay();
+    const repRestart = document.getElementById('btn_album_replay_restart');
+    if (repRestart) {
+      repRestart.onclick = () => {
+        const v = document.getElementById('album_replay_video');
+        if (v) {
+          v.currentTime = 0;
+          v.play().catch(() => {});
+        }
+      };
+    }
     document.getElementById('lounge_tap_zone').onclick = () => {
       if (this.uiHidden) {
         this.uiHidden = false;
